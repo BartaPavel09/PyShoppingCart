@@ -1,4 +1,4 @@
-"""Execution timing and logging decorators for PyShoppingCart using functools.wraps and standard logging."""
+"""Execution timing and logging decorators for PyShoppingCart."""
 
 from __future__ import annotations
 
@@ -7,17 +7,15 @@ import logging
 import time
 from typing import Any, Callable, TypeVar
 
-# Set up module logger
 logger = logging.getLogger("pyshoppingcart")
 
 F = TypeVar("F", bound=Callable[..., Any])
 
 
 def timed_operation(func: F) -> F:
-    """Decorator that measures execution time of a function/method in milliseconds.
+    """Decorator that measures execution time of a function or method in milliseconds.
 
-    Logs execution duration at DEBUG level and records performance metrics.
-    Preserves wrapped function metadata via functools.wraps.
+    Logs execution duration at DEBUG level and preserves wrapped metadata via functools.wraps.
     """
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -38,11 +36,7 @@ def timed_operation(func: F) -> F:
 
 
 def log_state_transition(operation_label: str) -> Callable[[F], F]:
-    """Decorator factory recording business domain operations and state transitions.
-
-    Args:
-        operation_label: Short descriptor of the domain operation (e.g. 'Checkout', 'Restock').
-    """
+    """Decorator factory recording business domain operations and state transitions."""
     def decorator(func: F) -> F:
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:

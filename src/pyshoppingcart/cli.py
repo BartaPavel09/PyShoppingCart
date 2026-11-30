@@ -19,7 +19,7 @@ from pyshoppingcart.models import Customer, Product
 from pyshoppingcart.pricing import BulkThresholdDiscount, PercentageDiscount, PricingEngine
 from pyshoppingcart.reporting import generate_order_summary, low_stock_scanner
 from pyshoppingcart.store import Store
-from pyshoppingcart.utils.formatters import cents_to_usd, usd_to_cents
+from pyshoppingcart.utils import cents_to_usd, usd_to_cents
 
 
 def seed_sample_data(store: Store) -> None:

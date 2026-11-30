@@ -9,7 +9,9 @@ from pyshoppingcart.reporting import OrderBatchIterator, generate_order_summary,
 
 
 class TestGeneratorsAndIterators:
-    def test_low_stock_scanner(self) -> None:
+    def test_low_stock_scanner_empty_and_nonempty(self) -> None:
+        assert list(low_stock_scanner([], threshold=5)) == []
+
         products = [
             Product("P1", "Abundant", 1000, 50),
             Product("P2", "Critical", 2000, 2),
@@ -22,7 +24,10 @@ class TestGeneratorsAndIterators:
         ids = [p.id for p in low_stock]
         assert ids == ["P2", "P3", "P5"]
 
-    def test_order_batch_iterator(self) -> None:
+    def test_order_batch_iterator_empty_and_nonempty(self) -> None:
+        empty_iter = OrderBatchIterator([], batch_size=3)
+        assert list(empty_iter) == []
+
         orders = [
             Order(f"ORD-{i}", "C1", [OrderItem("P1", "X", 100, 1, 100)], 100, 0, 100)
             for i in range(1, 8)

@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 import pytest
 
-from pyshoppingcart.exceptions import InsufficientStockError
+from pyshoppingcart.exceptions import EmptyCartError, InsufficientStockError
 from pyshoppingcart.models import Customer, Product
 from pyshoppingcart.store import Store
 
@@ -172,3 +172,46 @@ class TestThreadSafetyAndSynchronization:
         # Store invariant violated: overselling occurred
         assert res.successful_checkouts > 1
         assert res.failed_checkouts < 5  # Instead of 5 rejections, threads improperly succeeded
+
+    def test_lock_released_and_state_consistent_on_failure(self) -> None:
+        """Verify failed checkouts release the lock cleanly without stalling other workers."""
+        store = Store()
+        p = Product("P-OK", "Standard Item", price_cents=2500, stock=2)
+        store.add_product(p)
+
+        valid_1 = Customer("V1", "Valid One", "v1@example.com")
+        valid_2 = Customer("V2", "Valid Two", "v2@example.com")
+        empty_c = Customer("E1", "Empty Cart", "e1@example.com")
+        over_c = Customer("O1", "Over Request", "o1@example.com")
+
+        for c in (valid_1, valid_2, empty_c, over_c):
+            store.register_customer(c)
+
+        store.add_to_cart(valid_1.id, p.id, 1)
+        store.add_to_cart(valid_2.id, p.id, 1)
+        # Over-request added while stock=2, will fail if valid_1 or valid_2 goes first,
+        # or if over_c requests 2 and valid_1/valid_2 fail cleanly.
+        store.add_to_cart(over_c.id, p.id, 2)
+
+        def run_checkout(cid: str) -> str:
+            order = store.checkout(cid)
+            return order.id
+
+        results: list[str] = []
+        errors: list[Exception] = []
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = [executor.submit(run_checkout, c.id) for c in (empty_c, valid_1, valid_2, over_c)]
+            for fut in futures:
+                try:
+                    results.append(fut.result(timeout=2.0))
+                except Exception as exc:
+                    errors.append(exc)
+
+        # Lock must not be held after workers exit; valid inventory invariant holds
+        assert not store._inventory_lock.locked()
+        assert any(isinstance(e, EmptyCartError) for e in errors)
+        sold_units = sum(
+            item.quantity for order in store.list_orders() for item in order.items
+        )
+        assert store.get_product(p.id).stock == 2 - sold_units
+        assert store.get_product(p.id).stock >= 0

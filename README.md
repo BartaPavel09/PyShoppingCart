@@ -1,54 +1,46 @@
 # PyShoppingCart
 
-A clean, thread-safe shopping cart and inventory management engine written in Python 3.11+.
+A thread-safe shopping cart and inventory management engine written in Python 3.11+.
 
-`PyShoppingCart` models an e-commerce store with catalog inventory, customer management, active shopping carts, discount rules, immutable order creation, and thread-synchronized checkout.
+**Selected Level:** Advanced (Threads + synchronization)
 
----
-
-## Features
-
-- **Strict Integer Cents Currency:** All monetary amounts (`price_cents`, `subtotal_cents`, `discount_cents`, `total_cents`) are strictly stored and computed as integer cents (e.g. `$19.99` = `1999`). Zero floating-point arithmetic to prevent rounding and IEEE-754 precision issues.
-- **Cart vs. Order Separation:** Carts represent temporary, mutable shopping sessions. Upon checkout, inventory is deducted, a confirmed, immutable `Order` snapshot is created, and the cart is reset.
-- **Discount Engine:** Modular discount policies (`PercentageDiscount`, `BulkThresholdDiscount`) with sequential stacking rules and a hard floor at 0 cents so totals never become negative.
-- **JSON Persistence:** Custom `JSONEncoder` and `object_hook` deserialization for saving and loading the complete store state (products, customers, carts, orders) to/from JSON.
-- **Generators & Iterators:** Memory-efficient lazy generator (`low_stock_scanner`) and custom iterator class (`OrderBatchIterator`) for chunked order processing.
-- **Operation Decorators:** Execution timing (`@timed_operation`) and state logging (`@log_state_transition`) built with `functools.wraps`.
-- **Pure Functional Reporting:** Side-effect-free order analytics pipeline using `filter`, `map`, and `reduce`.
-- **Thread Safety:** Shared inventory checkout is protected using `threading.Lock`, guaranteeing zero overselling under high concurrent load.
+`PyShoppingCart` models a single e-commerce store with catalog inventory, customer management, active shopping carts, discount rules, immutable order snapshots, JSON persistence, and thread-synchronized checkout.
 
 ---
 
-## Architecture & Design
+## Supported Operations
 
-### Domain Models (`src/pyshoppingcart/models/`)
-- **`Product`**: Encapsulates item catalog data, price in integer cents, current stock, and stock mutation methods (`deduct_stock`, `restock`). Invariants enforce positive prices and non-negative stock.
-- **`Customer`**: Represents a registered customer with unique ID, name, and email.
-- **`Cart` & `CartItem`**: Tracks active selections. Validates requested quantities against available stock without reserving inventory prematurely. Implements `__iter__` for item iteration.
-- **`Order` & `OrderItem`**: Immutable snapshot created upon successful checkout, capturing frozen product names, unit prices, applied discounts, and timestamp.
+- **Catalog & Customers:** Add/list/restock products (with strict integer-cent pricing and non-empty identifier validation) and register/list customers (with email validation).
+- **Cart Management:** Add items, update item quantities, remove items, and enforce available stock limits without deducting inventory prematurely.
+- **Discounts & Pricing:** Apply promotional percentage codes (`PercentageDiscount`) and threshold deductions (`BulkThresholdDiscount`) via `PricingEngine`.
+- **Checkout & Order Lifecycle:** Atomically validate and deduct stock under a mutex lock, generate a confirmed `Order` snapshot, and reset the temporary `Cart`. Confirmed orders can also be cancelled once via `Store.cancel_order()`, restoring stock atomically.
+- **Persistence:** Save and load products, customers, active carts, and orders to/from JSON with atomic temp-file replacement.
+- **Reporting & Streaming:** Scan low-stock products lazily (`low_stock_scanner`), iterate order history in batches (`OrderBatchIterator`), and compute pure functional revenue/discount summaries (`generate_order_summary`).
 
-### Pricing & Discounts (`src/pyshoppingcart/pricing/`)
-- `DiscountPolicy`: Abstract base class for promotional strategies.
-- `BulkThresholdDiscount`: Fixed cent deduction if the cart subtotal meets or exceeds a spending threshold (e.g., $15.00 off orders over $100.00).
-- `PercentageDiscount`: Percentage reduction applied to the remaining balance (e.g., 10% promo code).
-- **Stacking Rule:**
-  - Threshold discounts apply first against the gross subtotal.
-  - Percentage discounts apply subsequently to the remaining balance.
-  - The final total is clamped at `max(0, balance)` so discounts can never cause a negative balance.
+---
 
-### Concurrency & Synchronization (`src/pyshoppingcart/store.py`)
-In a multi-user store, checkout operations compete for the same inventory. `Store.checkout` synchronizes stock deduction using a shared `threading.Lock`:
-- The lock guards the critical section: reading stock, validating availability, and decrementing quantity.
-- **Acceptance Scenario:** If multiple concurrent worker threads attempt to buy the last remaining unit of a product (`stock = 1`), exactly **one** thread succeeds. All other threads receive an `InsufficientStockError`, and the inventory stock remains strictly non-negative (`stock == 0`).
+## Design Choices
 
-### Functional Analytics & Rationale (`src/pyshoppingcart/reporting/`)
-The order summary report (`generate_order_summary`) is implemented as a **pure function** using `filter()`, `map()`, and `reduce()`/`sum`:
+### Domain Models & Integer Cents (`src/pyshoppingcart/models/`)
+- **`Product`**, **`Customer`**, **`Cart`** / **`CartItem`**, and **`Order`** / **`OrderItem`** encapsulate validation and state transitions inside model methods rather than acting as passive data containers.
+- All monetary values (`price_cents`, `subtotal_cents`, `discount_cents`, `total_cents`) are stored and calculated strictly as **integer cents** (e.g., `$19.99` = `1999`) to avoid IEEE-754 floating-point drift.
 
-#### Why a Functional Pipeline over an Imperative Loop?
-- **Declarative Clarity:** Expresses *what* transformations are needed (filter matching orders $\rightarrow$ map to revenues $\rightarrow$ reduce to total) rather than managing low-level loop counters and mutable accumulator variables.
-- **Purity & No Side Effects:** The function does not modify input collections or global state. Given the same inputs, it deterministically returns the same result.
-- **Thread Safety & Immutability:** Because no shared state is mutated during execution, multiple threads can safely generate reports concurrently without locks.
-- **Composability:** Filtering predicates and mapping functions can be easily isolated, tested, and composed.
+### Pricing & Discount Stacking (`src/pyshoppingcart/pricing/`)
+- `BulkThresholdDiscount` applies first against the gross subtotal.
+- `PercentageDiscount` applies subsequently against the remaining balance using integer midpoint rounding.
+- The final total is clamped with `max(0, balance)` so stacked discounts never produce a negative balance.
+
+### Concurrency: Shared State, Task Ownership & Resource Cleanup (`src/pyshoppingcart/store.py`)
+- **Shared State:** `Store._products`, `Store._orders`, `Store._customers`, and `Store._carts` represent shared in-memory store state accessed concurrently across worker threads.
+- **Task Ownership:** Each worker thread represents an independent customer checkout or cancellation request operating on a shared `Store` instance.
+- **Synchronization & Resource Cleanup:** Critical read-check-update sections (`checkout`, `cancel_order`, `restock_product`, `save_state`, `load_state`) are protected by a single `threading.Lock` (`self._inventory_lock`) acquired via Python's `with` context manager. This guarantees automatic lock release even if a domain exception (`InsufficientStockError`, `EmptyCartError`) is raised mid-operation.
+- **Acceptance Scenario:** When multiple concurrent threads race to buy the last remaining unit of a product (`stock = 1`), at most one checkout succeeds, competing threads raise `InsufficientStockError`, and inventory stays strictly non-negative (`stock == 0`).
+
+### Functional Analytics Rationale (`src/pyshoppingcart/reporting/`)
+`generate_order_summary` is implemented as a **pure function** using `filter()`, `map()`, and `functools.reduce()`/`sum`:
+- **Declarative Clarity:** Expresses *what* transformations are required rather than managing mutable loop accumulators.
+- **Purity & No Side Effects:** Does not mutate input sequences or external state, returning deterministic summaries.
+- **Thread Safety & Immutability:** Concurrent threads can run analytics safely without mutating shared accumulators.
 
 ---
 
@@ -56,27 +48,28 @@ The order summary report (`generate_order_summary`) is implemented as a **pure f
 
 ```
 PyShoppingCart/
-├── pyproject.toml              # Build config and pytest options
-├── README.md                   # Documentation and usage guide
-├── demo.py                     # Standalone demonstration script
+├── pyproject.toml              # Package metadata, dev dependencies, pytest config
+├── README.md                   # Documentation, design choices, usage & limitations
+├── demo.py                     # Standalone deterministic demonstration script
 ├── src/
 │   └── pyshoppingcart/
 │       ├── __init__.py         # Public exports
 │       ├── exceptions.py       # Domain exception hierarchy
-│       ├── store.py            # Central Store aggregate with threading.Lock
-│       ├── cli.py              # Interactive terminal CLI
-│       ├── models/             # Domain entities (Product, Cart, Order, Customer)
-│       ├── pricing/            # Discount policies and PricingEngine
+│       ├── store.py            # Store aggregate with threading.Lock synchronization
+│       ├── cli.py              # Interactive terminal menu CLI
+│       ├── models/             # Domain entities (Product, Customer, Cart, Order)
+│       ├── pricing/            # Discount policies and sequential PricingEngine
 │       ├── persistence/        # JSON repository, custom encoder, and object hook
-│       ├── reporting/          # Analytics pipeline, low-stock generator, batch iterator
-│       └── utils/              # Timing and logging decorators, currency formatters
-└── tests/                      # Automated test suite (49 tests)
-    ├── test_models.py          # Domain model invariants and validation
-    ├── test_pricing.py         # Discount calculation and stacking
-    ├── test_persistence.py      # JSON serialization roundtrips
-    ├── test_reporting.py        # Generators, iterators, and functional report
-    ├── test_decorators.py       # Timing and logging decorators
-    └── test_concurrency.py      # Multi-threaded race condition tests
+│       ├── reporting/          # Generators, OrderBatchIterator, functional analytics
+│       └── utils/              # Timing/logging decorators and currency formatters
+└── tests/                      # Automated test suite
+    ├── __init__.py
+    ├── test_models.py          # Models, identifiers, state transitions, boundaries
+    ├── test_pricing.py         # Discount calculation, stacking, zero-floor checks
+    ├── test_persistence.py     # JSON save/load roundtrip verification
+    ├── test_reporting.py       # Empty/non-empty generators, iterators, analytics
+    ├── test_decorators.py      # Metadata preservation and logging side effects
+    └── test_concurrency.py     # Multi-threaded race, invariant, and failure cleanup
 ```
 
 ---
@@ -94,20 +87,36 @@ cd PyShoppingCart
 python3 -m venv .venv
 source .venv/bin/activate
 
-# Install dependencies and package in editable mode
-pip install pytest
-pip install -e .
+# Install package and test dependency
+pip install -e ".[dev]"
 ```
 
 ---
 
-## Usage
+## Usage & Sample Output
 
 ### Run the Scripted Demo
-The demo runs through all operations non-interactively (catalog setup, cart operations, stock rejection, discount stacking, atomic checkout, JSON save/reload, generator scanning, functional report, and a 5-thread concurrency race):
-
 ```bash
 python demo.py
+```
+
+Sample output excerpt:
+```text
+---> Cart Operations & Stock Limits Validation
+  Alice's Cart: Cart for customer CUST-ALICE (3 items, subtotal: $1270.00)
+    - Developer Laptop x 1 = $1200.00
+    - Wireless Mouse x 2 = $70.00
+
+  Testing stock limit enforcement (Requesting 10 more Laptops when only 5 exist):
+  [REJECTED AS EXPECTED] Insufficient stock for product 'PROD-01': requested 11, but only 5 available.
+
+---> Concurrency Scenario: Racing 5 Threads for the Last Remaining GPU
+  Target Product: 'Rare Collector GPU' (Initial stock = 1 unit)
+  Launching 5 concurrent threads racing simultaneously...
+  Concurrency Results:
+    - Successful Checkouts count: 1 -> Winner: ['RACER-5']
+    - Cleanly Rejected count:    4 -> Rejections: [...]
+    - Final Product Stock:       0
 ```
 
 ### Run the Interactive CLI
@@ -119,9 +128,15 @@ CLI options:
 - `--data <path>`: Custom JSON file for state persistence (default: `store_data.json`).
 - `--no-seed`: Start with an empty store instead of sample products.
 
-### Run the Test Suite
+### Run the Automated Test Suite
 ```bash
 pytest -v
 ```
 
-All 49 unit and concurrency tests execute in under 0.1s.
+---
+
+## Limitations
+
+- Single-store, single-process in-memory architecture: `threading.Lock` synchronizes threads within one Python process and does not coordinate across separate OS processes or distributed hosts.
+- No payment gateway integration, shipping carrier APIs, or user authentication/login flows (intentionally out of scope).
+- Persistence uses local JSON files rather than a transactional SQL database, assuming the full store catalog and order history fit in memory.

@@ -7,7 +7,7 @@ from typing import Any
 
 from pyshoppingcart.models.cart import Cart, CartItem
 from pyshoppingcart.models.customer import Customer
-from pyshoppingcart.models.order import Order, OrderItem
+from pyshoppingcart.models.order import Order
 from pyshoppingcart.models.product import Product
 
 
@@ -27,12 +27,12 @@ def domain_object_hook(data: dict[str, Any]) -> Any:
     type_name = data.get("__type__")
     if type_name == "Product":
         return Product.from_dict(data)
-    elif type_name == "Customer":
+    if type_name == "Customer":
         return Customer.from_dict(data)
-    elif type_name == "CartItem":
+    if type_name == "CartItem":
         return CartItem.from_dict(data)
-    elif type_name == "Cart":
+    if type_name == "Cart":
         return Cart.from_dict(data)
-    elif type_name == "Order":
+    if type_name == "Order":
         return Order.from_dict(data)
     return data

@@ -1,7 +1,4 @@
-"""Shopping Cart domain models for PyShoppingCart.
-
-Maintains temporary user selections prior to checkout.
-"""
+"""Shopping Cart domain models for PyShoppingCart."""
 
 from __future__ import annotations
 
@@ -11,9 +8,10 @@ from typing import Any
 from pyshoppingcart.exceptions import (
     EntityNotFoundError,
     InsufficientStockError,
+    InvalidPriceError,
     InvalidQuantityError,
 )
-from pyshoppingcart.models.product import Product
+from pyshoppingcart.models.product import Product, is_strict_int, require_non_empty
 
 
 class CartItem:
@@ -26,10 +24,15 @@ class CartItem:
         unit_price_cents: int,
         quantity: int,
     ) -> None:
-        if quantity <= 0:
-            raise InvalidQuantityError(quantity)
-        self.product_id: str = str(product_id)
-        self.product_name: str = str(product_name)
+        clean_prod_id = require_non_empty("product id", product_id)
+        clean_prod_name = require_non_empty("product name", product_name)
+        if not is_strict_int(unit_price_cents) or unit_price_cents <= 0:
+            raise InvalidPriceError(unit_price_cents)  # type: ignore[arg-type]
+        if not is_strict_int(quantity) or quantity <= 0:
+            raise InvalidQuantityError(quantity)  # type: ignore[arg-type]
+
+        self.product_id: str = clean_prod_id
+        self.product_name: str = clean_prod_name
         self.unit_price_cents: int = unit_price_cents
         self.quantity: int = quantity
 
@@ -40,8 +43,8 @@ class CartItem:
 
     def update_quantity(self, new_quantity: int) -> None:
         """Update item quantity."""
-        if new_quantity <= 0:
-            raise InvalidQuantityError(new_quantity)
+        if not is_strict_int(new_quantity) or new_quantity <= 0:
+            raise InvalidQuantityError(new_quantity)  # type: ignore[arg-type]
         self.quantity = new_quantity
 
     def to_dict(self) -> dict[str, Any]:
@@ -85,7 +88,7 @@ class Cart:
     """
 
     def __init__(self, customer_id: str) -> None:
-        self.customer_id: str = str(customer_id)
+        self.customer_id: str = require_non_empty("customer id", customer_id)
         self._items: dict[str, CartItem] = {}
 
     @property
@@ -121,8 +124,8 @@ class Cart:
             InvalidQuantityError: If quantity <= 0.
             InsufficientStockError: If existing quantity + requested quantity exceeds product stock.
         """
-        if quantity <= 0:
-            raise InvalidQuantityError(quantity)
+        if not is_strict_int(quantity) or quantity <= 0:
+            raise InvalidQuantityError(quantity)  # type: ignore[arg-type]
 
         current_qty = self._items[product.id].quantity if product.id in self._items else 0
         total_requested = current_qty + quantity
@@ -140,7 +143,12 @@ class Cart:
                 quantity=quantity,
             )
 
-    def update_quantity(self, product_id: str, new_quantity: int, available_stock: int | None = None) -> None:
+    def update_quantity(
+        self,
+        product_id: str,
+        new_quantity: int,
+        available_stock: int | None = None,
+    ) -> None:
         """Update quantity of an existing item in the cart.
 
         If new_quantity is 0, the item is removed.
@@ -152,6 +160,9 @@ class Cart:
         """
         if product_id not in self._items:
             raise EntityNotFoundError("CartItem", product_id)
+
+        if not is_strict_int(new_quantity):
+            raise InvalidQuantityError(new_quantity)  # type: ignore[arg-type]
 
         if new_quantity == 0:
             del self._items[product_id]
@@ -172,11 +183,11 @@ class Cart:
         del self._items[product_id]
 
     def clear(self) -> None:
-        """Reset cart to empty state (called automatically upon successful checkout)."""
+        """Reset cart to empty state."""
         self._items.clear()
 
     def __iter__(self) -> Iterator[CartItem]:
-        """Custom iterator over cart items (Lab 2 Iterators pattern)."""
+        """Iterate over a snapshot of cart items."""
         return iter(list(self._items.values()))
 
     def __len__(self) -> int:

@@ -7,10 +7,13 @@ import pytest
 from pyshoppingcart.exceptions import (
     EntityNotFoundError,
     InsufficientStockError,
+    InvalidIdentifierError,
+    InvalidOrderStateError,
     InvalidPriceError,
     InvalidQuantityError,
 )
 from pyshoppingcart.models import Cart, CartItem, Customer, Order, OrderItem, OrderStatus, Product
+from pyshoppingcart.store import Store
 
 
 class TestProductModel:
@@ -162,3 +165,46 @@ class TestOrderModel:
         reconstructed = Order.from_dict(data)
         assert order == reconstructed
         assert reconstructed.total_cents == 900
+
+    def test_order_cancellation_and_double_cancel_rejected(self) -> None:
+        store = Store()
+        p = Product("P1", "Keyboard", 5000, 3)
+        c = Customer("C1", "Alice", "alice@example.com")
+        store.add_product(p)
+        store.register_customer(c)
+        store.add_to_cart("C1", "P1", 2)
+
+        order = store.checkout("C1")
+        assert store.get_product("P1").stock == 1
+        assert order.status == OrderStatus.CONFIRMED
+
+        cancelled = store.cancel_order(order.id)
+        assert cancelled.status == OrderStatus.CANCELLED
+        assert store.get_product("P1").stock == 3
+
+        with pytest.raises(InvalidOrderStateError):
+            store.cancel_order(order.id)
+
+
+class TestIdentifierAndBoundaryValidation:
+    def test_empty_identifiers_and_bad_email_rejected(self) -> None:
+        with pytest.raises(InvalidIdentifierError):
+            Product("   ", "Keyboard", 1000, 1)
+        with pytest.raises(InvalidIdentifierError):
+            Product("P1", "", 1000, 1)
+        with pytest.raises(InvalidIdentifierError):
+            Customer("", "Alice", "alice@example.com")
+        with pytest.raises(InvalidIdentifierError):
+            Customer("C1", "Alice", "not-an-email")
+
+    def test_boolean_rejected_for_price_and_stock(self) -> None:
+        with pytest.raises(InvalidPriceError):
+            Product("P1", "Item", True, 5)  # type: ignore[arg-type]
+        with pytest.raises(InvalidQuantityError):
+            Product("P1", "Item", 1000, True)  # type: ignore[arg-type]
+
+    def test_exact_stock_boundary_deduction(self) -> None:
+        p = Product("P1", "Last Batch", 1000, 4)
+        p.deduct_stock(4)
+        assert p.stock == 0
+        assert not p.has_stock(1)

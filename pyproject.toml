@@ -11,6 +11,10 @@ requires-python = ">=3.11"
 authors = [
     { name = "Pavel Barta" }
 ]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -7,35 +7,29 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any
 
 from pyshoppingcart.exceptions import (
     EmptyCartError,
     EntityNotFoundError,
     InsufficientStockError,
-    InvalidQuantityError,
 )
-from pyshoppingcart.models.cart import Cart
-from pyshoppingcart.models.customer import Customer
-from pyshoppingcart.models.order import Order, OrderItem, OrderStatus
-from pyshoppingcart.models.product import Product
-from pyshoppingcart.persistence.json_store import JsonStoreRepository
-from pyshoppingcart.pricing.base import DiscountPolicy
-from pyshoppingcart.pricing.engine import PricingEngine, PricingResult
-from pyshoppingcart.utils.decorators import log_state_transition, timed_operation
+from pyshoppingcart.models import Cart, Customer, Order, OrderItem, OrderStatus, Product
+from pyshoppingcart.persistence import JsonStoreRepository
+from pyshoppingcart.pricing import DiscountPolicy, PricingEngine, PricingResult
+from pyshoppingcart.utils import log_state_transition, timed_operation
 
 logger = logging.getLogger("pyshoppingcart.store")
 
 
 class Store:
-    """The central e-commerce store instance.
+    """Central e-commerce store aggregate.
 
     Responsibilities:
       - Catalog inventory management (add/lookup/restock products).
       - Customer registration.
       - Cart management (temporary shopping sessions).
       - Pricing engine coordination.
-      - Thread-safe checkout protecting shared stock deductions.
+      - Thread-safe checkout and order cancellation protecting shared stock.
       - State persistence to/from JSON.
     """
 
@@ -56,12 +50,8 @@ class Store:
             JsonStoreRepository(persistence_file) if persistence_file else None
         )
 
-        # Thread synchronization primitive protecting critical stock modifications
+        # Mutex protecting shared inventory checks, stock deductions, and order writes
         self._inventory_lock = threading.Lock()
-
-    # -------------------------------------------------------------------------
-    # Product Catalog Management
-    # -------------------------------------------------------------------------
 
     def add_product(self, product: Product) -> None:
         """Register or update a product in the catalog."""
@@ -85,13 +75,10 @@ class Store:
             product = self.get_product(product_id)
             product.restock(quantity)
 
-    # -------------------------------------------------------------------------
-    # Customer Management
-    # -------------------------------------------------------------------------
-
     def register_customer(self, customer: Customer) -> None:
         """Register a new customer."""
-        self._customers[customer.id] = customer
+        with self._inventory_lock:
+            self._customers[customer.id] = customer
 
     def get_customer(self, customer_id: str) -> Customer:
         """Retrieve customer by ID. Raises EntityNotFoundError if absent."""
@@ -101,15 +88,12 @@ class Store:
 
     def list_customers(self) -> list[Customer]:
         """Return list of all registered customers."""
-        return list(self._customers.values())
-
-    # -------------------------------------------------------------------------
-    # Cart Operations
-    # -------------------------------------------------------------------------
+        with self._inventory_lock:
+            return list(self._customers.values())
 
     def get_or_create_cart(self, customer_id: str) -> Cart:
         """Retrieve the customer's active cart or create a new empty one."""
-        self.get_customer(customer_id)  # Validate customer exists
+        self.get_customer(customer_id)
         if customer_id not in self._carts:
             self._carts[customer_id] = Cart(customer_id=customer_id)
         return self._carts[customer_id]
@@ -134,10 +118,6 @@ class Store:
         cart.remove_item(product_id)
         return cart
 
-    # -------------------------------------------------------------------------
-    # Orders & Checkout (Thread-Safe Critical Section)
-    # -------------------------------------------------------------------------
-
     @timed_operation
     @log_state_transition("Checkout")
     def checkout(
@@ -149,25 +129,8 @@ class Store:
     ) -> Order:
         """Execute atomic, thread-safe checkout for a customer.
 
-        Critical Section Synchronization:
-          - Uses `with self._inventory_lock:` when use_lock=True.
-          - Atomically checks available stock for all line items.
-          - Atomically deducts inventory stock.
-          - Creates an immutable Order snapshot.
-          - Clears the temporary cart.
-
-        Args:
-            customer_id: Customer performing checkout.
-            extra_policies: Optional one-time discounts (e.g. promo code).
-            use_lock: If True (default), protects inventory with self._inventory_lock.
-                      If False, allows demonstrating concurrency race conditions.
-            simulate_race_delay: Artificial sleep (seconds) between stock check and deduction
-                                 to widen the race window for concurrency acceptance testing.
-
-        Raises:
-            EntityNotFoundError: If customer does not exist.
-            EmptyCartError: If the cart has no items.
-            InsufficientStockError: If any item in the cart exceeds available stock.
+        Uses `with self._inventory_lock:` when use_lock=True to ensure stock validation,
+        stock deduction, order creation, and cart clearing execute atomically without races.
         """
         self.get_customer(customer_id)
         cart = self.get_or_create_cart(customer_id)
@@ -175,10 +138,8 @@ class Store:
         if cart.is_empty:
             raise EmptyCartError(customer_id)
 
-        # Compute final pricing snapshot
         pricing: PricingResult = self.pricing_engine.calculate_pricing(cart, extra_policies)
 
-        # Synchronization helper function
         def _execute_atomic_checkout() -> Order:
             # Validate all items against current stock
             for item in cart.items:
@@ -186,7 +147,6 @@ class Store:
                 if not product.has_stock(item.quantity):
                     raise InsufficientStockError(product.id, item.quantity, product.stock)
 
-            # Optional artificial delay to demonstrate race conditions when unlocked
             if simulate_race_delay > 0.0:
                 time.sleep(simulate_race_delay)
 
@@ -218,7 +178,7 @@ class Store:
                 status=OrderStatus.CONFIRMED,
             )
 
-            # Save order to store and clear the temporary cart
+            # Save order to store and clear temporary cart
             self._orders[order.id] = order
             cart.clear()
             return order
@@ -226,8 +186,18 @@ class Store:
         if use_lock:
             with self._inventory_lock:
                 return _execute_atomic_checkout()
-        else:
-            return _execute_atomic_checkout()
+        return _execute_atomic_checkout()
+
+    @log_state_transition("CancelOrder")
+    def cancel_order(self, order_id: str) -> Order:
+        """Cancel a confirmed order and restore its stock atomically."""
+        with self._inventory_lock:
+            order = self.get_order(order_id)
+            order.cancel()
+            for item in order.items:
+                if item.product_id in self._products:
+                    self._products[item.product_id].restock(item.quantity)
+            return order
 
     def get_order(self, order_id: str) -> Order:
         """Retrieve confirmed order by ID."""
@@ -236,16 +206,12 @@ class Store:
         return self._orders[order_id]
 
     def list_orders(self, customer_id: str | None = None) -> list[Order]:
-        """Return list of confirmed orders, optionally filtered by customer."""
+        """Return list of orders, optionally filtered by customer."""
         with self._inventory_lock:
             all_orders = list(self._orders.values())
         if customer_id:
             return [o for o in all_orders if o.customer_id == customer_id]
         return all_orders
-
-    # -------------------------------------------------------------------------
-    # State Persistence
-    # -------------------------------------------------------------------------
 
     @timed_operation
     def save_state(self, filepath: str | Path | None = None) -> None:

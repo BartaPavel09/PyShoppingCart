@@ -21,7 +21,9 @@ class BulkThresholdDiscount(DiscountPolicy):
         if discount_cents <= 0:
             raise DiscountError(f"Discount must be > 0 cents, got {discount_cents}.")
         if discount_cents > threshold_cents:
-            raise DiscountError(f"Discount ({discount_cents}) cannot exceed threshold ({threshold_cents}).")
+            raise DiscountError(
+                f"Discount ({discount_cents}) cannot exceed threshold ({threshold_cents})."
+            )
 
         self.threshold_cents: int = threshold_cents
         self.discount_cents: int = discount_cents

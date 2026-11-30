@@ -1,14 +1,9 @@
-"""JSON file persistence repository for PyShoppingCart store state.
-
-Provides clean serialization and deserialization of catalog inventory,
-customer records, active carts, and confirmed orders.
-"""
+"""JSON file persistence repository for PyShoppingCart store state."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 from pyshoppingcart.models.cart import Cart
 from pyshoppingcart.models.customer import Customer
@@ -30,7 +25,7 @@ class JsonStoreRepository:
         orders: dict[str, Order],
         carts: dict[str, Cart] | None = None,
     ) -> None:
-        """Serialize current store state to the JSON file."""
+        """Serialize current store state to the JSON file atomically."""
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "version": 1,
@@ -40,7 +35,6 @@ class JsonStoreRepository:
             "carts": [c.to_dict() for c in (carts or {}).values()],
         }
 
-        # Write to temp file first then atomic rename to prevent corruption
         temp_file = self.file_path.with_suffix(".tmp")
         with open(temp_file, "w", encoding="utf-8") as f:
             json.dump(payload, f, cls=PyShoppingCartEncoder, indent=2)
@@ -49,11 +43,7 @@ class JsonStoreRepository:
     def load(
         self,
     ) -> tuple[dict[str, Product], dict[str, Customer], dict[str, Order], dict[str, Cart]]:
-        """Load and reconstruct store state from the JSON file.
-
-        Returns:
-            Tuple of (products, customers, orders, carts) dictionaries keyed by ID.
-        """
+        """Load and reconstruct store state from the JSON file."""
         if not self.file_path.exists():
             return {}, {}, {}, {}
 

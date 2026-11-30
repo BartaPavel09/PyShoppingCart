@@ -1,22 +1,37 @@
-"""Product domain model for PyShoppingCart."""
+"""Product domain model and shared validation helpers for PyShoppingCart."""
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from pyshoppingcart.exceptions import (
     InsufficientStockError,
+    InvalidIdentifierError,
     InvalidPriceError,
     InvalidQuantityError,
 )
+
+
+def require_non_empty(field_name: str, value: object) -> str:
+    """Validate that an identifier or label is a non-empty string."""
+    if not isinstance(value, str) or not value.strip():
+        raise InvalidIdentifierError(field_name, value)
+    return value.strip()
+
+
+def is_strict_int(value: object) -> bool:
+    """Return True if value is an int and not a boolean."""
+    return isinstance(value, int) and not isinstance(value, bool)
 
 
 class Product:
     """Represents an item in the store's inventory catalog.
 
     Invariants:
-      - price_cents must be an integer > 0 (monetary values strictly in cents).
-      - stock must be an integer >= 0.
+      - id and name must be non-empty strings.
+      - price_cents must be a positive integer (monetary values strictly in cents).
+      - stock must be a non-negative integer.
     """
 
     def __init__(
@@ -27,20 +42,22 @@ class Product:
         stock: int,
         category: str = "General",
     ) -> None:
-        if not isinstance(price_cents, int) or price_cents <= 0:
-            raise InvalidPriceError(price_cents)
-        if not isinstance(stock, int) or stock < 0:
-            raise InvalidQuantityError(stock)
+        clean_id = require_non_empty("product id", id)
+        clean_name = require_non_empty("product name", name)
+        if not is_strict_int(price_cents) or price_cents <= 0:
+            raise InvalidPriceError(price_cents)  # type: ignore[arg-type]
+        if not is_strict_int(stock) or stock < 0:
+            raise InvalidQuantityError(stock)  # type: ignore[arg-type]
 
-        self.id: str = str(id)
-        self.name: str = str(name).strip()
+        self.id: str = clean_id
+        self.name: str = clean_name
         self.price_cents: int = price_cents
         self.stock: int = stock
-        self.category: str = str(category).strip()
+        self.category: str = str(category).strip() or "General"
 
     def has_stock(self, requested_quantity: int) -> bool:
         """Check whether sufficient inventory exists to satisfy requested quantity."""
-        if requested_quantity <= 0:
+        if not is_strict_int(requested_quantity) or requested_quantity <= 0:
             return False
         return self.stock >= requested_quantity
 
@@ -53,14 +70,13 @@ class Product:
             InvalidQuantityError: If quantity is <= 0.
             InsufficientStockError: If requested quantity exceeds available stock.
         """
-        if not isinstance(quantity, int) or quantity <= 0:
-            raise InvalidQuantityError(quantity)
+        if not is_strict_int(quantity) or quantity <= 0:
+            raise InvalidQuantityError(quantity)  # type: ignore[arg-type]
         if quantity > self.stock:
             raise InsufficientStockError(self.id, quantity, self.stock)
 
         current_stock = self.stock
         if simulate_race_delay > 0.0:
-            import time
             time.sleep(simulate_race_delay)
         self.stock = current_stock - quantity
 
@@ -70,8 +86,8 @@ class Product:
         Raises:
             InvalidQuantityError: If quantity is <= 0.
         """
-        if not isinstance(quantity, int) or quantity <= 0:
-            raise InvalidQuantityError(quantity)
+        if not is_strict_int(quantity) or quantity <= 0:
+            raise InvalidQuantityError(quantity)  # type: ignore[arg-type]
         self.stock += quantity
 
     def to_dict(self) -> dict[str, Any]:
@@ -87,7 +103,7 @@ class Product:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Product:
-        """Construct Product instance from dictionary (alternative constructor)."""
+        """Construct Product instance from dictionary."""
         return cls(
             id=data["id"],
             name=data["name"],
@@ -97,13 +113,11 @@ class Product:
         )
 
     def __eq__(self, other: object) -> bool:
-        """Equality based on product ID and core properties."""
         if isinstance(other, Product):
             return self.id == other.id and self.name == other.name and self.price_cents == other.price_cents
         return False
 
     def __hash__(self) -> int:
-        """Hash based on immutable identity (id)."""
         return hash(self.id)
 
     def __repr__(self) -> str:

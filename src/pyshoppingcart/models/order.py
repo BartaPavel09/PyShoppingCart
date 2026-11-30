@@ -1,8 +1,4 @@
-"""Order domain model for PyShoppingCart.
-
-Represents an immutable, confirmed transaction record created upon checkout.
-Distinct from the temporary, mutable Cart state.
-"""
+"""Order domain model for PyShoppingCart."""
 
 from __future__ import annotations
 
@@ -10,6 +6,9 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
+
+from pyshoppingcart.exceptions import InvalidOrderStateError
+from pyshoppingcart.models.product import require_non_empty
 
 
 class OrderStatus(str, Enum):
@@ -48,11 +47,12 @@ class OrderItem:
 
 
 class Order:
-    """Immutable confirmed order snapshot.
+    """Confirmed order snapshot created upon checkout.
 
     Guarantees:
-      - Once created, items and prices cannot be modified.
+      - Line items, pricing, and customer association are immutable after creation.
       - Total is strictly integer cents and cannot be negative.
+      - Status transitions follow CONFIRMED -> CANCELLED only once.
     """
 
     def __init__(
@@ -67,17 +67,34 @@ class Order:
         created_at: str | None = None,
         status: OrderStatus | str = OrderStatus.CONFIRMED,
     ) -> None:
-        self.id: str = str(id)
-        self.customer_id: str = str(customer_id)
+        self.id: str = require_non_empty("order id", id)
+        self.customer_id: str = require_non_empty("customer id", customer_id)
         self.items: tuple[OrderItem, ...] = tuple(items)
         self.subtotal_cents: int = subtotal_cents
         self.discount_cents: int = discount_cents
         self.total_cents: int = max(0, total_cents)
         self.discount_notes: tuple[str, ...] = tuple(discount_notes or ())
         self.created_at: str = created_at or datetime.now(timezone.utc).isoformat()
-        self.status: OrderStatus = (
+        self._status: OrderStatus = (
             status if isinstance(status, OrderStatus) else OrderStatus(status)
         )
+
+    @property
+    def status(self) -> OrderStatus:
+        """Current lifecycle status of the order."""
+        return self._status
+
+    def cancel(self) -> None:
+        """Transition a confirmed order to cancelled state.
+
+        Raises:
+            InvalidOrderStateError: If the order is already cancelled.
+        """
+        if self._status != OrderStatus.CONFIRMED:
+            raise InvalidOrderStateError(
+                self.id, self._status.value, OrderStatus.CANCELLED.value
+            )
+        self._status = OrderStatus.CANCELLED
 
     def to_dict(self) -> dict[str, Any]:
         """Convert Order instance to dictionary for JSON persistence."""
@@ -91,7 +108,7 @@ class Order:
             "total_cents": self.total_cents,
             "discount_notes": list(self.discount_notes),
             "created_at": self.created_at,
-            "status": self.status.value,
+            "status": self._status.value,
         }
 
     @classmethod
@@ -124,12 +141,12 @@ class Order:
     def __repr__(self) -> str:
         return (
             f"Order(id={self.id!r}, customer_id={self.customer_id!r}, "
-            f"total_cents={self.total_cents}, status={self.status.value!r})"
+            f"total_cents={self.total_cents}, status={self._status.value!r})"
         )
 
     def __str__(self) -> str:
         dollars = self.total_cents / 100
         return (
             f"Order #{self.id} | Customer: {self.customer_id} | "
-            f"Total: ${dollars:.2f} ({len(self.items)} items) | Status: {self.status.value}"
+            f"Total: ${dollars:.2f} ({len(self.items)} items) | Status: {self._status.value}"
         )

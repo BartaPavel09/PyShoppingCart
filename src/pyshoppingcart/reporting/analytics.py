@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import reduce
-from typing import Callable, Iterable, Sequence
+from typing import Sequence
 
 from pyshoppingcart.models.order import Order, OrderStatus
 from pyshoppingcart.utils.formatters import cents_to_usd
@@ -48,7 +48,7 @@ def generate_order_summary(
     - Declarative Intent:
       An imperative implementation relies on initializing mutable accumulators
       (e.g. `revenue = 0; count = 0; for o in orders: revenue += o.total_cents`).
-      The functional approach uses `filter` and `map` to state *what* output
+      The functional approach uses `filter` and `map` to state what output
       is desired without procedural loop mechanics.
     - Purity & Absence of Side Effects:
       This function does not mutate the input collection, objects, or any global
@@ -60,19 +60,9 @@ def generate_order_summary(
     - Composability:
       Filtering predicates and mapping transforms are modular callables that
       can be independently tested, reused, or swapped.
-
-    Args:
-        orders: Immutable sequence of orders to analyze.
-        customer_id: Optional filter for a specific customer.
-        status: Optional filter for order status (defaults to all if None).
-        min_total_cents: Minimum total in cents threshold.
-
-    Returns:
-        Immutable OrderHistorySummary dataclass.
     """
     target_status = OrderStatus(status) if isinstance(status, (str, OrderStatus)) and status else None
 
-    # Compose declarative predicate using pure functions
     def matches_criteria(order: Order) -> bool:
         if customer_id and order.customer_id != customer_id:
             return False
@@ -82,7 +72,6 @@ def generate_order_summary(
             return False
         return True
 
-    # Declarative filtering using filter()
     filtered_orders: list[Order] = list(filter(matches_criteria, orders))
 
     total_count = len(filtered_orders)
@@ -96,17 +85,14 @@ def generate_order_summary(
             matching_order_ids=(),
         )
 
-    # Declarative mapping using map() and reduction
     revenues = list(map(lambda o: o.total_cents, filtered_orders))
     discounts = list(map(lambda o: o.discount_cents, filtered_orders))
     units_per_order = list(map(lambda o: sum(item.quantity for item in o.items), filtered_orders))
 
-    # Aggregations using sum and functools.reduce
     total_revenue = reduce(lambda acc, val: acc + val, revenues, 0)
     total_discount = sum(discounts)
     total_units = sum(units_per_order)
     average_order_value = total_revenue // total_count
-
     matching_ids = tuple(map(lambda o: o.id, filtered_orders))
 
     return OrderHistorySummary(

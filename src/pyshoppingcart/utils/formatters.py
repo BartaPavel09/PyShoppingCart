@@ -1,7 +1,4 @@
-"""Monetary and text formatting utilities for PyShoppingCart.
-
-Guarantees 100% integer cent arithmetic with zero float conversion errors.
-"""
+"""Monetary and text formatting utilities for PyShoppingCart."""
 
 from __future__ import annotations
 
@@ -16,7 +13,7 @@ def cents_to_usd(cents: int) -> str:
 
 
 def usd_to_cents(usd_str: str) -> int:
-    """Parse user-provided dollar string to integer cents without floating point math.
+    """Parse dollar string to integer cents without floating point math.
 
     Examples:
         '19.99' -> 1999

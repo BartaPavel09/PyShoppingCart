@@ -13,7 +13,15 @@ class PyShoppingCartError(Exception):
 
 class DomainError(PyShoppingCartError):
     """Base exception for domain invariant and business rule violations."""
-    pass
+
+
+class InvalidIdentifierError(DomainError):
+    """Raised when an entity identifier, name, or contact attribute is empty or malformed."""
+
+    def __init__(self, field_name: str, value: object) -> None:
+        self.field_name = field_name
+        self.value = value
+        super().__init__(f"Invalid {field_name}: {value!r} must be a non-empty valid string.")
 
 
 class InsufficientStockError(DomainError):
@@ -53,6 +61,18 @@ class EmptyCartError(DomainError):
         super().__init__(f"Cannot checkout empty cart for customer '{customer_id}'.")
 
 
+class InvalidOrderStateError(DomainError):
+    """Raised when an invalid order status transition is attempted."""
+
+    def __init__(self, order_id: str, current_status: str, target_status: str) -> None:
+        self.order_id = order_id
+        self.current_status = current_status
+        self.target_status = target_status
+        super().__init__(
+            f"Cannot transition order '{order_id}' from {current_status} to {target_status}."
+        )
+
+
 class EntityNotFoundError(PyShoppingCartError):
     """Raised when a requested entity cannot be found in the store catalog/repository."""
 
@@ -64,4 +84,3 @@ class EntityNotFoundError(PyShoppingCartError):
 
 class DiscountError(DomainError):
     """Raised when an invalid discount configuration or rule is encountered."""
-    pass

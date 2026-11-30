@@ -15,9 +15,8 @@ def low_stock_scanner(
 ) -> Iterator[Product]:
     """Generator yielding products whose available stock is at or below threshold.
 
-    Demonstrates lazy evaluation and memory efficiency (Lab 2 iter_03.py):
-    Only inspects and yields items as requested by consumer, rather than building
-    an entire list in memory.
+    Uses lazy evaluation to inspect and yield items on demand without allocating
+    an intermediate filtered list.
     """
     for product in products:
         if product.stock <= threshold:
@@ -25,10 +24,7 @@ def low_stock_scanner(
 
 
 class OrderBatchIterator:
-    """Custom iterator class streaming orders in fixed-size chunks/batches.
-
-    Implements Python's formal Iterator protocol (__iter__ and __next__ raising StopIteration).
-    """
+    """Custom iterator class streaming orders in fixed-size chunks/batches."""
 
     def __init__(self, orders: Sequence[Order], batch_size: int = 5) -> None:
         if batch_size <= 0:

@@ -62,12 +62,7 @@ class PricingEngine:
         cart: Cart,
         extra_policies: list[DiscountPolicy] | None = None,
     ) -> PricingResult:
-        """Calculate complete pricing snapshot for the given cart.
-
-        Args:
-            cart: The cart to evaluate.
-            extra_policies: Additional policies (e.g. customer-entered promo code).
-        """
+        """Calculate complete pricing snapshot for the given cart."""
         subtotal = cart.subtotal_cents
         if subtotal <= 0:
             return PricingResult(
@@ -79,8 +74,6 @@ class PricingEngine:
             )
 
         all_policies = list(self.policies) + list(extra_policies or [])
-
-        # Sort policies by precedence: BulkThresholdDiscount first, then PercentageDiscount
         sorted_policies = sorted(
             all_policies,
             key=lambda p: 0 if isinstance(p, BulkThresholdDiscount) else (1 if isinstance(p, PercentageDiscount) else 2),
@@ -96,7 +89,6 @@ class PricingEngine:
             if policy.is_applicable(cart, current_balance):
                 discount_amount = policy.calculate_discount(cart, current_balance)
                 if discount_amount > 0:
-                    # Enforce that discount cannot exceed remaining balance
                     actual_deduction = min(discount_amount, current_balance)
                     current_balance -= actual_deduction
                     applied.append((policy.name, actual_deduction))
