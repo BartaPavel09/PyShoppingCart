@@ -1,8 +1,8 @@
 # PyShoppingCart
 
-A thread-safe shopping cart and inventory management engine written in Python 3.11+.
+A thread-safe shopping cart and inventory management engine written in Python 3.11+ as a university project.
 
-**Selected Level:** Advanced (Threads + synchronization)
+**Selected Level:** Advanced (Threads + synchronization) — chosen from the project complexity tiers (Easy, Medium, Advanced).
 
 `PyShoppingCart` models a single e-commerce store with catalog inventory, customer management, active shopping carts, discount rules, immutable order snapshots, JSON persistence, and thread-synchronized checkout.
 
