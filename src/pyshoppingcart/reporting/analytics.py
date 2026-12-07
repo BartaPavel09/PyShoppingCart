@@ -47,8 +47,8 @@ def generate_order_summary(
     ---------------------------------------------------
     - Declarative Intent:
       An imperative implementation relies on initializing mutable accumulators
-      (e.g. `revenue = 0; count = 0; for o in orders: revenue += o.total_cents`).
-      The functional approach uses `filter` and `map` to state what output
+      (e.g. revenue = 0; count = 0; for o in orders: revenue += o.total_cents).
+      The functional approach uses filter and map to state what output
       is desired without procedural loop mechanics.
     - Purity & Absence of Side Effects:
       This function does not mutate the input collection, objects, or any global

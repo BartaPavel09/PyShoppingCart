@@ -129,7 +129,7 @@ class Store:
     ) -> Order:
         """Execute atomic, thread-safe checkout for a customer.
 
-        Uses `with self._inventory_lock:` when use_lock=True to ensure stock validation,
+        Uses self._inventory_lock when use_lock=True to ensure stock validation,
         stock deduction, order creation, and cart clearing execute atomically without races.
         """
         self.get_customer(customer_id)
