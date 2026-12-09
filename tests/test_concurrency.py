@@ -51,7 +51,7 @@ def run_concurrent_checkout_trial(
     barrier = threading.Barrier(num_threads)
 
     def worker(customer_id: str) -> None:
-        barrier.wait()  # Align thread start so all workers race simultaneously
+        barrier.wait()
         nonlocal successful, failed
         try:
             store.checkout(
@@ -96,21 +96,10 @@ class TestThreadSafetyAndSynchronization:
             simulate_race_delay=0.001,
         )
 
-        # Acceptance Criteria Assertions
-        assert res.successful_checkouts == 1, (
-            f"Expected exactly 1 checkout to succeed, got {res.successful_checkouts}"
-        )
-        assert res.failed_checkouts == 9, (
-            f"Expected 9 rejections, got {res.failed_checkouts}"
-        )
-        assert res.final_stock == 0, (
-            f"Expected final stock 0, got {res.final_stock}"
-        )
-        assert all(isinstance(exc, InsufficientStockError) for exc in res.exceptions), (
-            "All failures must be clean InsufficientStockError domain exceptions"
-        )
-        # Store inventory invariant: final_stock >= 0
-        assert res.final_stock >= 0
+        assert res.successful_checkouts == 1
+        assert res.failed_checkouts == 9
+        assert res.final_stock == 0
+        assert all(isinstance(exc, InsufficientStockError) for exc in res.exceptions)
 
     @pytest.mark.parametrize("trial_index", range(15))
     def test_multi_iteration_race_safety(self, trial_index: int) -> None:
@@ -161,17 +150,12 @@ class TestThreadSafetyAndSynchronization:
             store=store,
             product_id=p.id,
             num_threads=6,
-            use_lock=False,            # Intentionally omitting threading.Lock
-            simulate_race_delay=0.003, # Widen read-modify-write gap to trigger race
+            use_lock=False,
+            simulate_race_delay=0.003,
         )
 
-        # Without locks, multiple checkouts succeed despite only 1 item in stock (race condition)
-        assert res.successful_checkouts > 1, (
-            "Without locks, multiple threads should interleave in the read-modify-write gap"
-        )
-        # Store invariant violated: overselling occurred
         assert res.successful_checkouts > 1
-        assert res.failed_checkouts < 5  # Instead of 5 rejections, threads improperly succeeded
+        assert res.failed_checkouts < 5
 
     def test_lock_released_and_state_consistent_on_failure(self) -> None:
         """Verify failed checkouts release the lock cleanly without stalling other workers."""
@@ -189,8 +173,6 @@ class TestThreadSafetyAndSynchronization:
 
         store.add_to_cart(valid_1.id, p.id, 1)
         store.add_to_cart(valid_2.id, p.id, 1)
-        # Over-request added while stock=2, will fail if valid_1 or valid_2 goes first,
-        # or if over_c requests 2 and valid_1/valid_2 fail cleanly.
         store.add_to_cart(over_c.id, p.id, 2)
 
         def run_checkout(cid: str) -> str:
@@ -207,7 +189,6 @@ class TestThreadSafetyAndSynchronization:
                 except Exception as exc:
                     errors.append(exc)
 
-        # Lock must not be held after workers exit; valid inventory invariant holds
         assert not store._inventory_lock.locked()
         assert any(isinstance(e, EmptyCartError) for e in errors)
         sold_units = sum(

@@ -102,21 +102,17 @@ python demo.py
 
 Sample output excerpt:
 ```text
----> Cart Operations & Stock Limits Validation
-  Alice's Cart: Cart for customer CUST-ALICE (3 items, subtotal: $1270.00)
-    - Developer Laptop x 1 = $1200.00
-    - Wireless Mouse x 2 = $70.00
+--- Cart, Discounts & Checkout ---
+  Cart for customer CUST-ALICE (3 items, subtotal: $1270.00)
+    - Developer Laptop x1 = $1200.00
+    - Wireless Mouse x2 = $70.00
+  Stock check rejected over-request: Insufficient stock for product 'PROD-01': requested 11, but only 5 available.
+  Subtotal: $1270.00 | Discount: -$140.50 | Total: $1129.50
 
-  Testing stock limit enforcement (Requesting 10 more Laptops when only 5 exist):
-  [REJECTED AS EXPECTED] Insufficient stock for product 'PROD-01': requested 11, but only 5 available.
-
----> Concurrency Scenario: Racing 5 Threads for the Last Remaining GPU
-  Target Product: 'Rare Collector GPU' (Initial stock = 1 unit)
-  Launching 5 concurrent threads racing simultaneously...
-  Concurrency Results:
-    - Successful Checkouts count: 1 -> Winner: ['RACER-5']
-    - Cleanly Rejected count:    4 -> Rejections: [...]
-    - Final Product Stock:       0
+--- Concurrent Checkout (5 Threads, 1 GPU Left) ---
+  Succeeded: 1 (['RACER-5'])
+  Rejected (InsufficientStockError): 4
+  Final GPU stock: 0
 ```
 
 ### Run the Interactive CLI

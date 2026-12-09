@@ -41,25 +41,11 @@ def generate_order_summary(
     status: OrderStatus | str | None = None,
     min_total_cents: int = 0,
 ) -> OrderHistorySummary:
-    """Generate an analytical summary of orders using a pure functional pipeline.
+    """Compute an order history summary as a pure function.
 
-    Architectural Rationale (Functional vs. Imperative):
-    ---------------------------------------------------
-    - Declarative Intent:
-      An imperative implementation relies on initializing mutable accumulators
-      (e.g. revenue = 0; count = 0; for o in orders: revenue += o.total_cents).
-      The functional approach uses filter and map to state what output
-      is desired without procedural loop mechanics.
-    - Purity & Absence of Side Effects:
-      This function does not mutate the input collection, objects, or any global
-      state. Given the same inputs, it deterministically returns the exact same summary.
-    - Thread Safety & Immutability:
-      Because no intermediate shared accumulator is mutated during computation,
-      multiple concurrent worker threads can run reports on store history
-      simultaneously without data races or lock contention.
-    - Composability:
-      Filtering predicates and mapping transforms are modular callables that
-      can be independently tested, reused, or swapped.
+    Uses filter, map, and reduce instead of a for-loop with mutable accumulators
+    so the input sequence is never modified, the result is deterministic for the
+    same inputs, and multiple threads can run reports without locking.
     """
     target_status = OrderStatus(status) if isinstance(status, (str, OrderStatus)) and status else None
 

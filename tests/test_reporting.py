@@ -32,7 +32,6 @@ class TestGeneratorsAndIterators:
             Order(f"ORD-{i}", "C1", [OrderItem("P1", "X", 100, 1, 100)], 100, 0, 100)
             for i in range(1, 8)
         ]
-        # 7 orders in batches of 3 -> batches of 3, 3, 1
         iterator = OrderBatchIterator(orders, batch_size=3)
         batches = list(iterator)
         assert len(batches) == 3
@@ -59,24 +58,19 @@ class TestPureFunctionalReporting:
             Order("O4", "ALICE", [OrderItem("P3", "Item", 5000, 1, 5000)], 5000, 0, 5000, status=OrderStatus.CANCELLED),
         ]
 
-        # Overall summary for confirmed orders only
         confirmed_summary = generate_order_summary(orders, status=OrderStatus.CONFIRMED)
         assert confirmed_summary.total_orders == 3
-        # O1 (1800) + O2 (2500) + O3 (1000) = 5300
         assert confirmed_summary.total_revenue_cents == 5300
         assert confirmed_summary.total_discount_cents == 700
-        # Units: O1 (2) + O2 (1) + O3 (1) = 4 units
         assert confirmed_summary.total_units_sold == 4
         assert confirmed_summary.average_order_value_cents == 5300 // 3
 
-        # Filter by customer ALICE
         alice_summary = generate_order_summary(orders, customer_id="ALICE", status=OrderStatus.CONFIRMED)
         assert alice_summary.total_orders == 2
-        assert alice_summary.total_revenue_cents == 1800 + 1000  # 2800 cents
+        assert alice_summary.total_revenue_cents == 2800
         assert alice_summary.matching_order_ids == ("O1", "O3")
 
     def test_pure_function_immutability(self) -> None:
-        # Verify that generating report does not mutate input sequence or orders
         order = Order("O1", "C1", [OrderItem("P1", "X", 1000, 1, 1000)], 1000, 100, 900)
         orders = [order]
         orders_tuple = tuple(orders)

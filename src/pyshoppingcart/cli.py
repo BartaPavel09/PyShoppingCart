@@ -1,25 +1,20 @@
-"""Interactive terminal CLI for PyShoppingCart.
-
-Pure Python command-line menu interface (no GUI, no web framework).
-"""
+"""Interactive terminal CLI for PyShoppingCart."""
 
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
 from pyshoppingcart.exceptions import (
     DomainError,
     EntityNotFoundError,
-    InsufficientStockError,
     PyShoppingCartError,
 )
 from pyshoppingcart.models import Customer, Product
 from pyshoppingcart.pricing import BulkThresholdDiscount, PercentageDiscount, PricingEngine
 from pyshoppingcart.reporting import generate_order_summary, low_stock_scanner
 from pyshoppingcart.store import Store
-from pyshoppingcart.utils import cents_to_usd, usd_to_cents
+from pyshoppingcart.utils import cents_to_usd
 
 
 def seed_sample_data(store: Store) -> None:
@@ -65,10 +60,10 @@ class InteractiveCLI:
             print("3. Add Item to Cart")
             print("4. Update Item Quantity in Cart")
             print("5. Remove Item from Cart")
-            print("6. Apply Promo Code (Percentage Discount)")
-            print("7. Checkout (Thread-Safe Order Creation)")
-            print("8. View Order History & Analytics Report")
-            print("9. Scan Low-Stock Products (Generator)")
+            print("6. Apply Promo Code")
+            print("7. Checkout")
+            print("8. View Order History Report")
+            print("9. Check Low-Stock Products")
             print("10. Switch or Register Customer")
             print("11. Save Store State to JSON")
             print("12. Load Store State from JSON")
@@ -145,11 +140,11 @@ class InteractiveCLI:
             return
         prod_id = input("Enter Product ID: ").strip().upper()
         qty_str = input("Enter Quantity (default 1): ").strip()
-        qty = int(qty_str) if qty_str else 1
         try:
+            qty = int(qty_str) if qty_str else 1
             self.store.add_to_cart(self.current_customer_id, prod_id, qty)
             print(f"Added {qty} unit(s) of '{prod_id}' to cart.")
-        except PyShoppingCartError as exc:
+        except (ValueError, PyShoppingCartError) as exc:
             print(f"Error: {exc}")
 
     def update_cart_quantity(self) -> None:
@@ -220,8 +215,12 @@ class InteractiveCLI:
 
     def show_low_stock(self) -> None:
         threshold_str = input("Enter low-stock threshold (default 5): ").strip()
-        threshold = int(threshold_str) if threshold_str else 5
-        print_header(f"Low Stock Scanner (Threshold <= {threshold})")
+        try:
+            threshold = int(threshold_str) if threshold_str else 5
+        except ValueError:
+            print("Error: threshold must be an integer.")
+            return
+        print_header(f"Low Stock Products (<= {threshold})")
         count = 0
         for p in low_stock_scanner(self.store.list_products(), threshold=threshold):
             print(f"  * [{p.id}] {p.name} - Only {p.stock} units left!")
@@ -248,10 +247,13 @@ class InteractiveCLI:
             cid = input("New Customer ID: ").strip()
             name = input("Name: ").strip()
             email = input("Email: ").strip()
-            new_cust = Customer(cid, name, email)
-            self.store.register_customer(new_cust)
-            self.current_customer_id = cid
-            print(f"Registered and switched to {name} ({cid}).")
+            try:
+                new_cust = Customer(cid, name, email)
+                self.store.register_customer(new_cust)
+                self.current_customer_id = cid
+                print(f"Registered and switched to {name} ({cid}).")
+            except PyShoppingCartError as exc:
+                print(f"Error: {exc}")
 
     def save_state(self) -> None:
         filepath = input("Enter JSON file path [store_data.json]: ").strip() or "store_data.json"

@@ -12,14 +12,8 @@ def test_json_store_save_and_load(tmp_path: Path) -> None:
     file_path = tmp_path / "test_store.json"
     repo = JsonStoreRepository(file_path)
 
-    # Initial empty load
-    prods, custs, ords, carts = repo.load()
-    assert prods == {}
-    assert custs == {}
-    assert ords == {}
-    assert carts == {}
+    assert repo.load() == ({}, {}, {}, {})
 
-    # Seed data
     p1 = Product("P1", "Keyboard", 10000, 5, "Electronics")
     p2 = Product("P2", "Mouse", 3000, 10, "Electronics")
     c1 = Customer("C1", "Alice", "alice@example.com")
@@ -36,16 +30,14 @@ def test_json_store_save_and_load(tmp_path: Path) -> None:
         total_cents=9000,
     )
 
-    products = {p1.id: p1, p2.id: p2}
-    customers = {c1.id: c1}
-    orders = {order1.id: order1}
-    carts_dict = {cart1.customer_id: cart1}
-
-    # Save
-    repo.save(products, customers, orders, carts_dict)
+    repo.save(
+        products={p1.id: p1, p2.id: p2},
+        customers={c1.id: c1},
+        orders={order1.id: order1},
+        carts={cart1.customer_id: cart1},
+    )
     assert file_path.exists()
 
-    # Load and verify roundtrip
     loaded_prods, loaded_custs, loaded_ords, loaded_carts = repo.load()
 
     assert len(loaded_prods) == 2
