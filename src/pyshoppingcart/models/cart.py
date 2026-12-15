@@ -50,7 +50,6 @@ class CartItem:
     def to_dict(self) -> dict[str, Any]:
         """Convert CartItem to dictionary for persistence."""
         return {
-            "__type__": "CartItem",
             "product_id": self.product_id,
             "product_name": self.product_name,
             "unit_price_cents": self.unit_price_cents,
@@ -197,7 +196,6 @@ class Cart:
     def to_dict(self) -> dict[str, Any]:
         """Convert Cart to dictionary for persistence."""
         return {
-            "__type__": "Cart",
             "customer_id": self.customer_id,
             "items": [item.to_dict() for item in self._items.values()],
         }
@@ -207,7 +205,7 @@ class Cart:
         """Reconstruct Cart instance from dictionary."""
         cart = cls(customer_id=data["customer_id"])
         for item_data in data.get("items", []):
-            item = item_data if isinstance(item_data, CartItem) else CartItem.from_dict(item_data)
+            item = CartItem.from_dict(item_data)
             cart._items[item.product_id] = item
         return cart
 

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import reduce
 from typing import Sequence
 
 from pyshoppingcart.models.order import Order, OrderStatus
@@ -12,7 +11,7 @@ from pyshoppingcart.utils.formatters import cents_to_usd
 
 @dataclass(frozen=True)
 class OrderHistorySummary:
-    """Immutable report summary computed by a pure functional pipeline."""
+    """Immutable report summary computed by a pure function."""
     total_orders: int
     total_revenue_cents: int
     total_discount_cents: int
@@ -35,6 +34,10 @@ class OrderHistorySummary:
         )
 
 
+def _order_units(order: Order) -> int:
+    return sum(item.quantity for item in order.items)
+
+
 def generate_order_summary(
     orders: Sequence[Order],
     customer_id: str | None = None,
@@ -43,49 +46,34 @@ def generate_order_summary(
 ) -> OrderHistorySummary:
     """Compute an order history summary as a pure function.
 
-    Uses filter, map, and reduce instead of a for-loop with mutable accumulators
-    so the input sequence is never modified, the result is deterministic for the
-    same inputs, and multiple threads can run reports without locking.
+    Uses filter and map instead of a for-loop with mutable accumulators
+    so the input sequence is never modified, the result is deterministic for
+    the same inputs, and multiple threads can run reports without locking.
     """
-    target_status = OrderStatus(status) if isinstance(status, (str, OrderStatus)) and status else None
+    target_status = OrderStatus(status) if status else None
 
-    def matches_criteria(order: Order) -> bool:
+    def matches(order: Order) -> bool:
         if customer_id and order.customer_id != customer_id:
             return False
         if target_status and order.status != target_status:
             return False
-        if order.total_cents < min_total_cents:
-            return False
-        return True
+        return order.total_cents >= min_total_cents
 
-    filtered_orders: list[Order] = list(filter(matches_criteria, orders))
-
-    total_count = len(filtered_orders)
+    filtered = list(filter(matches, orders))
+    total_count = len(filtered)
     if total_count == 0:
-        return OrderHistorySummary(
-            total_orders=0,
-            total_revenue_cents=0,
-            total_discount_cents=0,
-            total_units_sold=0,
-            average_order_value_cents=0,
-            matching_order_ids=(),
-        )
+        return OrderHistorySummary(0, 0, 0, 0, 0, ())
 
-    revenues = list(map(lambda o: o.total_cents, filtered_orders))
-    discounts = list(map(lambda o: o.discount_cents, filtered_orders))
-    units_per_order = list(map(lambda o: sum(item.quantity for item in o.items), filtered_orders))
-
-    total_revenue = reduce(lambda acc, val: acc + val, revenues, 0)
-    total_discount = sum(discounts)
-    total_units = sum(units_per_order)
-    average_order_value = total_revenue // total_count
-    matching_ids = tuple(map(lambda o: o.id, filtered_orders))
+    total_revenue = sum(map(lambda o: o.total_cents, filtered))
+    total_discount = sum(map(lambda o: o.discount_cents, filtered))
+    total_units = sum(map(_order_units, filtered))
+    matching_ids = tuple(map(lambda o: o.id, filtered))
 
     return OrderHistorySummary(
         total_orders=total_count,
         total_revenue_cents=total_revenue,
         total_discount_cents=total_discount,
         total_units_sold=total_units,
-        average_order_value_cents=average_order_value,
+        average_order_value_cents=total_revenue // total_count,
         matching_order_ids=matching_ids,
     )

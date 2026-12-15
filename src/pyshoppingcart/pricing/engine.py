@@ -39,6 +39,15 @@ class PricingResult:
         return "\n".join(lines)
 
 
+def _policy_priority(policy: DiscountPolicy) -> int:
+    """Apply fixed threshold discounts before percentage discounts."""
+    if isinstance(policy, BulkThresholdDiscount):
+        return 0
+    if isinstance(policy, PercentageDiscount):
+        return 1
+    return 2
+
+
 class PricingEngine:
     """Evaluates and combines multiple discount policies sequentially.
 
@@ -74,10 +83,7 @@ class PricingEngine:
             )
 
         all_policies = list(self.policies) + list(extra_policies or [])
-        sorted_policies = sorted(
-            all_policies,
-            key=lambda p: 0 if isinstance(p, BulkThresholdDiscount) else (1 if isinstance(p, PercentageDiscount) else 2),
-        )
+        sorted_policies = sorted(all_policies, key=_policy_priority)
 
         current_balance = subtotal
         applied: list[tuple[str, int]] = []

@@ -25,7 +25,6 @@ class Customer:
     def to_dict(self) -> dict[str, Any]:
         """Convert Customer instance to dictionary for JSON persistence."""
         return {
-            "__type__": "Customer",
             "id": self.id,
             "name": self.name,
             "email": self.email,

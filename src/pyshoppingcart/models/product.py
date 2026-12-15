@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
 from pyshoppingcart.exceptions import (
@@ -61,10 +60,8 @@ class Product:
             return False
         return self.stock >= requested_quantity
 
-    def deduct_stock(self, quantity: int, simulate_race_delay: float = 0.0) -> None:
+    def deduct_stock(self, quantity: int) -> None:
         """Deduct inventory stock.
-
-        When simulate_race_delay > 0, widens the read-modify-write gap to test race conditions.
 
         Raises:
             InvalidQuantityError: If quantity is <= 0.
@@ -74,11 +71,7 @@ class Product:
             raise InvalidQuantityError(quantity)  # type: ignore[arg-type]
         if quantity > self.stock:
             raise InsufficientStockError(self.id, quantity, self.stock)
-
-        current_stock = self.stock
-        if simulate_race_delay > 0.0:
-            time.sleep(simulate_race_delay)
-        self.stock = current_stock - quantity
+        self.stock -= quantity
 
     def restock(self, quantity: int) -> None:
         """Add inventory stock.
@@ -93,7 +86,6 @@ class Product:
     def to_dict(self) -> dict[str, Any]:
         """Convert product state to dictionary for JSON serialization."""
         return {
-            "__type__": "Product",
             "id": self.id,
             "name": self.name,
             "price_cents": self.price_cents,

@@ -15,7 +15,7 @@ A thread-safe shopping cart and inventory management engine written in Python 3.
 - **Discounts & Pricing:** Apply promotional percentage codes (`PercentageDiscount`) and threshold deductions (`BulkThresholdDiscount`) via `PricingEngine`.
 - **Checkout & Order Lifecycle:** Atomically validate and deduct stock under a mutex lock, generate a confirmed `Order` snapshot, and reset the temporary `Cart`. Confirmed orders can also be cancelled once via `Store.cancel_order()`, restoring stock atomically.
 - **Persistence:** Save and load products, customers, active carts, and orders to/from JSON with atomic temp-file replacement.
-- **Reporting & Streaming:** Scan low-stock products lazily (`low_stock_scanner`), iterate order history in batches (`OrderBatchIterator`), and compute pure functional revenue/discount summaries (`generate_order_summary`).
+- **Reporting & Streaming:** Scan low-stock products lazily (`low_stock_scanner`) and compute pure functional revenue/discount summaries (`generate_order_summary`).
 
 ---
 
@@ -37,7 +37,7 @@ A thread-safe shopping cart and inventory management engine written in Python 3.
 - **Acceptance Scenario:** When multiple concurrent threads race to buy the last remaining unit of a product (`stock = 1`), at most one checkout succeeds, competing threads raise `InsufficientStockError`, and inventory stays strictly non-negative (`stock == 0`).
 
 ### Functional Analytics Rationale (`src/pyshoppingcart/reporting/`)
-`generate_order_summary` is implemented as a **pure function** using `filter()`, `map()`, and `functools.reduce()`/`sum`:
+`generate_order_summary` is implemented as a **pure function** using `filter()` and `map()` with `sum()`:
 - **Declarative Clarity:** Expresses *what* transformations are required rather than managing mutable loop accumulators.
 - **Purity & No Side Effects:** Does not mutate input sequences or external state, returning deterministic summaries.
 - **Thread Safety & Immutability:** Concurrent threads can run analytics safely without mutating shared accumulators.
@@ -59,9 +59,9 @@ PyShoppingCart/
 │       ├── cli.py              # Interactive terminal menu CLI
 │       ├── models/             # Domain entities (Product, Customer, Cart, Order)
 │       ├── pricing/            # Discount policies and sequential PricingEngine
-│       ├── persistence/        # JSON repository, custom encoder, and object hook
-│       ├── reporting/          # Generators, OrderBatchIterator, functional analytics
-│       └── utils/              # Timing/logging decorators and currency formatters
+│       ├── persistence/        # JSON repository using to_dict()/from_dict()
+│       ├── reporting/          # Low-stock generator and functional order analytics
+│       └── utils/              # Timing/logging decorator and currency formatters
 └── tests/                      # Automated test suite
     ├── __init__.py
     ├── test_models.py          # Models, identifiers, state transitions, boundaries

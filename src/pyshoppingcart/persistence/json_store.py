@@ -9,7 +9,6 @@ from pyshoppingcart.models.cart import Cart
 from pyshoppingcart.models.customer import Customer
 from pyshoppingcart.models.order import Order
 from pyshoppingcart.models.product import Product
-from pyshoppingcart.persistence.encoder import PyShoppingCartEncoder, domain_object_hook
 
 
 class JsonStoreRepository:
@@ -25,7 +24,7 @@ class JsonStoreRepository:
         orders: dict[str, Order],
         carts: dict[str, Cart] | None = None,
     ) -> None:
-        """Serialize current store state to the JSON file atomically."""
+        """Serialize store state to JSON using to_dict() and atomic file replacement."""
         self.file_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "version": 1,
@@ -37,37 +36,22 @@ class JsonStoreRepository:
 
         temp_file = self.file_path.with_suffix(".tmp")
         with open(temp_file, "w", encoding="utf-8") as f:
-            json.dump(payload, f, cls=PyShoppingCartEncoder, indent=2)
+            json.dump(payload, f, indent=2)
         temp_file.replace(self.file_path)
 
     def load(
         self,
     ) -> tuple[dict[str, Product], dict[str, Customer], dict[str, Order], dict[str, Cart]]:
-        """Load and reconstruct store state from the JSON file."""
+        """Load store state from JSON and reconstruct objects with from_dict()."""
         if not self.file_path.exists():
             return {}, {}, {}, {}
 
         with open(self.file_path, "r", encoding="utf-8") as f:
-            raw_data = json.load(f, object_hook=domain_object_hook)
+            raw_data = json.load(f)
 
-        products: dict[str, Product] = {}
-        for item in raw_data.get("products", []):
-            prod = item if isinstance(item, Product) else Product.from_dict(item)
-            products[prod.id] = prod
-
-        customers: dict[str, Customer] = {}
-        for item in raw_data.get("customers", []):
-            cust = item if isinstance(item, Customer) else Customer.from_dict(item)
-            customers[cust.id] = cust
-
-        orders: dict[str, Order] = {}
-        for item in raw_data.get("orders", []):
-            ord_obj = item if isinstance(item, Order) else Order.from_dict(item)
-            orders[ord_obj.id] = ord_obj
-
-        carts: dict[str, Cart] = {}
-        for item in raw_data.get("carts", []):
-            cart_obj = item if isinstance(item, Cart) else Cart.from_dict(item)
-            carts[cart_obj.customer_id] = cart_obj
+        products = {item["id"]: Product.from_dict(item) for item in raw_data.get("products", [])}
+        customers = {item["id"]: Customer.from_dict(item) for item in raw_data.get("customers", [])}
+        orders = {item["id"]: Order.from_dict(item) for item in raw_data.get("orders", [])}
+        carts = {item["customer_id"]: Cart.from_dict(item) for item in raw_data.get("carts", [])}
 
         return products, customers, orders, carts

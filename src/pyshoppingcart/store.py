@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import logging
 import threading
-import time
 import uuid
 from pathlib import Path
 
@@ -16,21 +14,14 @@ from pyshoppingcart.exceptions import (
 from pyshoppingcart.models import Cart, Customer, Order, OrderItem, OrderStatus, Product
 from pyshoppingcart.persistence import JsonStoreRepository
 from pyshoppingcart.pricing import DiscountPolicy, PricingEngine, PricingResult
-from pyshoppingcart.utils import log_state_transition, timed_operation
-
-logger = logging.getLogger("pyshoppingcart.store")
+from pyshoppingcart.utils import timed_operation
 
 
 class Store:
     """Central e-commerce store aggregate.
 
-    Responsibilities:
-      - Catalog inventory management (add/lookup/restock products).
-      - Customer registration.
-      - Cart management (temporary shopping sessions).
-      - Pricing engine coordination.
-      - Thread-safe checkout and order cancellation protecting shared stock.
-      - State persistence to/from JSON.
+    Manages catalog inventory, customers, active carts, orders, JSON persistence,
+    and thread-safe checkout using a shared threading.Lock.
     """
 
     def __init__(
@@ -49,7 +40,6 @@ class Store:
         self.repository: JsonStoreRepository | None = (
             JsonStoreRepository(persistence_file) if persistence_file else None
         )
-
         self._inventory_lock = threading.Lock()
 
     def add_product(self, product: Product) -> None:
@@ -118,18 +108,15 @@ class Store:
         return cart
 
     @timed_operation
-    @log_state_transition("Checkout")
     def checkout(
         self,
         customer_id: str,
         extra_policies: list[DiscountPolicy] | None = None,
-        use_lock: bool = True,
-        simulate_race_delay: float = 0.0,
     ) -> Order:
         """Execute atomic, thread-safe checkout for a customer.
 
-        Uses self._inventory_lock when use_lock=True to ensure stock validation,
-        stock deduction, order creation, and cart clearing execute atomically without races.
+        Uses self._inventory_lock so stock validation, stock deduction, order
+        creation, and cart clearing happen atomically without overselling.
         """
         self.get_customer(customer_id)
         cart = self.get_or_create_cart(customer_id)
@@ -139,19 +126,16 @@ class Store:
 
         pricing: PricingResult = self.pricing_engine.calculate_pricing(cart, extra_policies)
 
-        def _execute_atomic_checkout() -> Order:
+        with self._inventory_lock:
             for item in cart.items:
                 product = self.get_product(item.product_id)
                 if not product.has_stock(item.quantity):
                     raise InsufficientStockError(product.id, item.quantity, product.stock)
 
-            if simulate_race_delay > 0.0:
-                time.sleep(simulate_race_delay)
-
             order_items: list[OrderItem] = []
             for item in cart.items:
                 product = self.get_product(item.product_id)
-                product.deduct_stock(item.quantity, simulate_race_delay=simulate_race_delay)
+                product.deduct_stock(item.quantity)
                 order_items.append(
                     OrderItem(
                         product_id=product.id,
@@ -178,12 +162,7 @@ class Store:
             cart.clear()
             return order
 
-        if use_lock:
-            with self._inventory_lock:
-                return _execute_atomic_checkout()
-        return _execute_atomic_checkout()
-
-    @log_state_transition("CancelOrder")
+    @timed_operation
     def cancel_order(self, order_id: str) -> Order:
         """Cancel a confirmed order and restore its stock atomically."""
         with self._inventory_lock:

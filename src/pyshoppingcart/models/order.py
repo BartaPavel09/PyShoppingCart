@@ -99,7 +99,6 @@ class Order:
     def to_dict(self) -> dict[str, Any]:
         """Convert Order instance to dictionary for JSON persistence."""
         return {
-            "__type__": "Order",
             "id": self.id,
             "customer_id": self.customer_id,
             "items": [item.to_dict() for item in self.items],
@@ -114,10 +113,7 @@ class Order:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Order:
         """Construct Order from dictionary representation."""
-        items = tuple(
-            item_data if isinstance(item_data, OrderItem) else OrderItem.from_dict(item_data)
-            for item_data in data["items"]
-        )
+        items = tuple(OrderItem.from_dict(item_data) for item_data in data["items"])
         return cls(
             id=data["id"],
             customer_id=data["customer_id"],

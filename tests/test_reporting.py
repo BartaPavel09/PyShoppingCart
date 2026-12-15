@@ -1,14 +1,12 @@
-"""Unit tests for custom iterators, generators, and pure functional reports."""
+"""Unit tests for generators and pure functional order reports."""
 
 from __future__ import annotations
 
-import pytest
-
 from pyshoppingcart.models import Order, OrderItem, OrderStatus, Product
-from pyshoppingcart.reporting import OrderBatchIterator, generate_order_summary, low_stock_scanner
+from pyshoppingcart.reporting import generate_order_summary, low_stock_scanner
 
 
-class TestGeneratorsAndIterators:
+class TestGenerators:
     def test_low_stock_scanner_empty_and_nonempty(self) -> None:
         assert list(low_stock_scanner([], threshold=5)) == []
 
@@ -20,27 +18,7 @@ class TestGeneratorsAndIterators:
             Product("P5", "Low", 500, 5),
         ]
         low_stock = list(low_stock_scanner(products, threshold=5))
-        assert len(low_stock) == 3
-        ids = [p.id for p in low_stock]
-        assert ids == ["P2", "P3", "P5"]
-
-    def test_order_batch_iterator_empty_and_nonempty(self) -> None:
-        empty_iter = OrderBatchIterator([], batch_size=3)
-        assert list(empty_iter) == []
-
-        orders = [
-            Order(f"ORD-{i}", "C1", [OrderItem("P1", "X", 100, 1, 100)], 100, 0, 100)
-            for i in range(1, 8)
-        ]
-        iterator = OrderBatchIterator(orders, batch_size=3)
-        batches = list(iterator)
-        assert len(batches) == 3
-        assert len(batches[0]) == 3
-        assert len(batches[1]) == 3
-        assert len(batches[2]) == 1
-
-        with pytest.raises(ValueError):
-            OrderBatchIterator(orders, batch_size=0)
+        assert [p.id for p in low_stock] == ["P2", "P3", "P5"]
 
 
 class TestPureFunctionalReporting:
@@ -50,7 +28,7 @@ class TestPureFunctionalReporting:
         assert summary.total_revenue_cents == 0
         assert summary.average_order_value_cents == 0
 
-    def test_order_summary_filtering_and_reduction(self) -> None:
+    def test_order_summary_filtering_and_aggregation(self) -> None:
         orders = [
             Order("O1", "ALICE", [OrderItem("P1", "Item", 1000, 2, 2000)], 2000, 200, 1800, status=OrderStatus.CONFIRMED),
             Order("O2", "BOB", [OrderItem("P2", "Item", 3000, 1, 3000)], 3000, 500, 2500, status=OrderStatus.CONFIRMED),
@@ -73,8 +51,8 @@ class TestPureFunctionalReporting:
     def test_pure_function_immutability(self) -> None:
         order = Order("O1", "C1", [OrderItem("P1", "X", 1000, 1, 1000)], 1000, 100, 900)
         orders = [order]
-        orders_tuple = tuple(orders)
+        orders_snapshot = tuple(orders)
 
-        summary = generate_order_summary(orders)
-        assert orders == list(orders_tuple)
+        generate_order_summary(orders)
+        assert orders == list(orders_snapshot)
         assert order.total_cents == 900

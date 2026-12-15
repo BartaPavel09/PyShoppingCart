@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 from pyshoppingcart.exceptions import InsufficientStockError
 from pyshoppingcart.models import Customer, Product
 from pyshoppingcart.pricing import BulkThresholdDiscount, PercentageDiscount, PricingEngine
-from pyshoppingcart.reporting import OrderBatchIterator, generate_order_summary, low_stock_scanner
+from pyshoppingcart.reporting import generate_order_summary, low_stock_scanner
 from pyshoppingcart.store import Store
 from pyshoppingcart.utils import cents_to_usd
 
@@ -93,17 +93,13 @@ def demo_persistence(store: Store, state_file: Path, expected_order_id: str) -> 
 
 
 def demo_reporting(store: Store) -> None:
-    section("Low-Stock Generator, Batch Iterator & Order Summary")
+    section("Low-Stock Generator & Order Summary")
     store.add_to_cart("CUST-BOB", "PROD-03", quantity=1)
     store.checkout("CUST-BOB")
 
     print("  Low-stock products (stock <= 5):")
     for product in low_stock_scanner(store.list_products(), threshold=5):
         print(f"    - {product.name}: {product.stock} left")
-
-    print("  Order batches (batch_size=1):")
-    for idx, batch in enumerate(OrderBatchIterator(store.list_orders(), batch_size=1), start=1):
-        print(f"    Batch {idx}: {[o.id for o in batch]}")
 
     print()
     print(generate_order_summary(store.list_orders()))
@@ -123,7 +119,7 @@ def demo_concurrent_checkout(store: Store) -> None:
     def worker(customer_id: str) -> None:
         barrier.wait()
         try:
-            store.checkout(customer_id, use_lock=True, simulate_race_delay=0.002)
+            store.checkout(customer_id)
             winners.append(customer_id)
         except InsufficientStockError:
             rejected.append(customer_id)
