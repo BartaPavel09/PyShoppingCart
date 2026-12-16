@@ -5,6 +5,7 @@ from __future__ import annotations
 from pyshoppingcart.exceptions import DiscountError
 from pyshoppingcart.models.cart import Cart
 from pyshoppingcart.pricing.base import DiscountPolicy
+from pyshoppingcart.utils import cents_to_usd
 
 
 class BulkThresholdDiscount(DiscountPolicy):
@@ -31,15 +32,13 @@ class BulkThresholdDiscount(DiscountPolicy):
 
     @property
     def name(self) -> str:
-        threshold_usd = self.threshold_cents / 100
-        discount_usd = self.discount_cents / 100
-        return f"{self.name_label} (${discount_usd:.2f} off orders over ${threshold_usd:.2f})"
-
-    def is_applicable(self, cart: Cart, current_balance_cents: int) -> bool:
-        return cart.subtotal_cents >= self.threshold_cents and current_balance_cents > 0
+        return (
+            f"{self.name_label} "
+            f"({cents_to_usd(self.discount_cents)} off orders over {cents_to_usd(self.threshold_cents)})"
+        )
 
     def calculate_discount(self, cart: Cart, current_balance_cents: int) -> int:
-        if not self.is_applicable(cart, current_balance_cents):
+        if cart.subtotal_cents < self.threshold_cents or current_balance_cents <= 0:
             return 0
         return min(self.discount_cents, current_balance_cents)
 

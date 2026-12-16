@@ -10,6 +10,7 @@ from pyshoppingcart.exceptions import (
     InvalidPriceError,
     InvalidQuantityError,
 )
+from pyshoppingcart.utils import cents_to_usd
 
 
 def require_non_empty(field_name: str, value: object) -> str:
@@ -104,14 +105,6 @@ class Product:
             category=data.get("category", "General"),
         )
 
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, Product):
-            return self.id == other.id and self.name == other.name and self.price_cents == other.price_cents
-        return False
-
-    def __hash__(self) -> int:
-        return hash(self.id)
-
     def __repr__(self) -> str:
         return (
             f"Product(id={self.id!r}, name={self.name!r}, "
@@ -119,5 +112,4 @@ class Product:
         )
 
     def __str__(self) -> str:
-        dollars = self.price_cents / 100
-        return f"[{self.id}] {self.name} (${dollars:.2f}) - Stock: {self.stock}"
+        return f"[{self.id}] {self.name} ({cents_to_usd(self.price_cents)}) - Stock: {self.stock}"

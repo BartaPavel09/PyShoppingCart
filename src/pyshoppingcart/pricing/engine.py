@@ -12,6 +12,7 @@ from pyshoppingcart.models.cart import Cart
 from pyshoppingcart.pricing.base import DiscountPolicy
 from pyshoppingcart.pricing.percentage import PercentageDiscount
 from pyshoppingcart.pricing.threshold import BulkThresholdDiscount
+from pyshoppingcart.utils import cents_to_usd
 
 
 @dataclass(frozen=True)
@@ -20,23 +21,7 @@ class PricingResult:
     subtotal_cents: int
     discount_cents: int
     total_cents: int
-    applied_discounts: tuple[tuple[str, int], ...]
     discount_notes: tuple[str, ...]
-
-    def __str__(self) -> str:
-        sub_usd = self.subtotal_cents / 100
-        disc_usd = self.discount_cents / 100
-        tot_usd = self.total_cents / 100
-        lines = [
-            f"Subtotal: ${sub_usd:.2f}",
-            f"Discounts: -${disc_usd:.2f}",
-            f"Total: ${tot_usd:.2f}",
-        ]
-        if self.applied_discounts:
-            lines.append("Applied Discounts:")
-            for name, amount in self.applied_discounts:
-                lines.append(f"  - {name}: -${amount / 100:.2f}")
-        return "\n".join(lines)
 
 
 def _policy_priority(policy: DiscountPolicy) -> int:
@@ -70,39 +55,26 @@ class PricingEngine:
         """Calculate complete pricing snapshot for the given cart."""
         subtotal = cart.subtotal_cents
         if subtotal <= 0:
-            return PricingResult(
-                subtotal_cents=0,
-                discount_cents=0,
-                total_cents=0,
-                applied_discounts=(),
-                discount_notes=(),
-            )
+            return PricingResult(subtotal_cents=0, discount_cents=0, total_cents=0, discount_notes=())
 
         all_policies = list(self.policies) + list(extra_policies or [])
         sorted_policies = sorted(all_policies, key=_policy_priority)
 
         current_balance = subtotal
-        applied: list[tuple[str, int]] = []
         notes: list[str] = []
 
         for policy in sorted_policies:
             if current_balance <= 0:
                 break
-            if policy.is_applicable(cart, current_balance):
-                discount_amount = policy.calculate_discount(cart, current_balance)
-                if discount_amount > 0:
-                    actual_deduction = min(discount_amount, current_balance)
-                    current_balance -= actual_deduction
-                    applied.append((policy.name, actual_deduction))
-                    notes.append(f"{policy.name}: -${actual_deduction / 100:.2f}")
-
-        total_discount = subtotal - current_balance
-        final_total = max(0, current_balance)
+            discount_amount = policy.calculate_discount(cart, current_balance)
+            if discount_amount > 0:
+                actual_deduction = min(discount_amount, current_balance)
+                current_balance -= actual_deduction
+                notes.append(f"{policy.name}: -{cents_to_usd(actual_deduction)}")
 
         return PricingResult(
             subtotal_cents=subtotal,
-            discount_cents=total_discount,
-            total_cents=final_total,
-            applied_discounts=tuple(applied),
+            discount_cents=subtotal - current_balance,
+            total_cents=max(0, current_balance),
             discount_notes=tuple(notes),
         )

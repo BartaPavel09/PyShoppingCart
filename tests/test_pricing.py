@@ -15,7 +15,6 @@ class TestDiscountPolicies:
         cart.add_item(Product("P1", "Item", 10000, 5), 1)
 
         promo = PercentageDiscount("SUMMER10", percentage=10)
-        assert promo.is_applicable(cart, 10000)
         assert promo.calculate_discount(cart, 10000) == 1000
 
     def test_percentage_discount_validation(self) -> None:
@@ -30,11 +29,9 @@ class TestDiscountPolicies:
         cart.add_item(p, 1)
 
         threshold = BulkThresholdDiscount(threshold_cents=10000, discount_cents=1500)
-        assert not threshold.is_applicable(cart, 6000)
         assert threshold.calculate_discount(cart, 6000) == 0
 
         cart.add_item(p, 1)
-        assert threshold.is_applicable(cart, 12000)
         assert threshold.calculate_discount(cart, 12000) == 1500
 
 

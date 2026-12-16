@@ -9,6 +9,7 @@ from typing import Any
 
 from pyshoppingcart.exceptions import InvalidOrderStateError
 from pyshoppingcart.models.product import require_non_empty
+from pyshoppingcart.utils import cents_to_usd
 
 
 class OrderStatus(str, Enum):
@@ -126,14 +127,6 @@ class Order:
             status=OrderStatus(data.get("status", "CONFIRMED")),
         )
 
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, Order):
-            return self.id == other.id and self.total_cents == other.total_cents
-        return False
-
-    def __hash__(self) -> int:
-        return hash(self.id)
-
     def __repr__(self) -> str:
         return (
             f"Order(id={self.id!r}, customer_id={self.customer_id!r}, "
@@ -141,8 +134,7 @@ class Order:
         )
 
     def __str__(self) -> str:
-        dollars = self.total_cents / 100
         return (
             f"Order #{self.id} | Customer: {self.customer_id} | "
-            f"Total: ${dollars:.2f} ({len(self.items)} items) | Status: {self._status.value}"
+            f"Total: {cents_to_usd(self.total_cents)} ({len(self.items)} items) | Status: {self._status.value}"
         )

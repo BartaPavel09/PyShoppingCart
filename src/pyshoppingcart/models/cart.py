@@ -12,6 +12,7 @@ from pyshoppingcart.exceptions import (
     InvalidQuantityError,
 )
 from pyshoppingcart.models.product import Product, is_strict_int, require_non_empty
+from pyshoppingcart.utils import cents_to_usd
 
 
 class CartItem:
@@ -54,7 +55,6 @@ class CartItem:
             "product_name": self.product_name,
             "unit_price_cents": self.unit_price_cents,
             "quantity": self.quantity,
-            "subtotal_cents": self.subtotal_cents,
         }
 
     @classmethod
@@ -66,11 +66,6 @@ class CartItem:
             unit_price_cents=int(data["unit_price_cents"]),
             quantity=int(data["quantity"]),
         )
-
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, CartItem):
-            return self.product_id == other.product_id and self.quantity == other.quantity
-        return False
 
     def __repr__(self) -> str:
         return (
@@ -213,5 +208,4 @@ class Cart:
         return f"Cart(customer_id={self.customer_id!r}, items_count={len(self._items)})"
 
     def __str__(self) -> str:
-        dollars = self.subtotal_cents / 100
-        return f"Cart for customer {self.customer_id} ({self.total_items} items, subtotal: ${dollars:.2f})"
+        return f"Cart for customer {self.customer_id} ({self.total_items} items, subtotal: {cents_to_usd(self.subtotal_cents)})"

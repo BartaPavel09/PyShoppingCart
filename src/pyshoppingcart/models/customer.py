@@ -39,14 +39,6 @@ class Customer:
             email=data["email"],
         )
 
-    def __eq__(self, other: object) -> bool:
-        if isinstance(other, Customer):
-            return self.id == other.id and self.email == other.email
-        return False
-
-    def __hash__(self) -> int:
-        return hash(self.id)
-
     def __repr__(self) -> str:
         return f"Customer(id={self.id!r}, name={self.name!r}, email={self.email!r})"
 
