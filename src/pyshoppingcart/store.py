@@ -58,12 +58,6 @@ class Store:
         with self._inventory_lock:
             return list(self._products.values())
 
-    def restock_product(self, product_id: str, quantity: int) -> None:
-        """Restock an existing product under lock."""
-        with self._inventory_lock:
-            product = self.get_product(product_id)
-            product.restock(quantity)
-
     def register_customer(self, customer: Customer) -> None:
         """Register a new customer."""
         with self._inventory_lock:

@@ -62,10 +62,6 @@ class PricingEngine:
     def __init__(self, policies: list[DiscountPolicy] | None = None) -> None:
         self.policies: list[DiscountPolicy] = list(policies or [])
 
-    def add_policy(self, policy: DiscountPolicy) -> None:
-        """Register a new discount policy."""
-        self.policies.append(policy)
-
     def calculate_pricing(
         self,
         cart: Cart,

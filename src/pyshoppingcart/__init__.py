@@ -10,7 +10,7 @@ from pyshoppingcart.pricing import (
 )
 from pyshoppingcart.reporting import OrderHistorySummary, generate_order_summary, low_stock_scanner
 from pyshoppingcart.store import Store
-from pyshoppingcart.utils import cents_to_usd, timed_operation, usd_to_cents
+from pyshoppingcart.utils import cents_to_usd, timed_operation
 
 __all__ = [
     "Product",
@@ -31,5 +31,4 @@ __all__ = [
     "generate_order_summary",
     "timed_operation",
     "cents_to_usd",
-    "usd_to_cents",
 ]

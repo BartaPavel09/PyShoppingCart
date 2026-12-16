@@ -33,7 +33,7 @@ A thread-safe shopping cart and inventory management engine written in Python 3.
 ### Concurrency: Shared State, Task Ownership & Resource Cleanup (`src/pyshoppingcart/store.py`)
 - **Shared State:** `Store._products`, `Store._orders`, `Store._customers`, and `Store._carts` represent shared in-memory store state accessed concurrently across worker threads.
 - **Task Ownership:** Each worker thread represents an independent customer checkout or cancellation request operating on a shared `Store` instance.
-- **Synchronization & Resource Cleanup:** Critical read-check-update sections (`checkout`, `cancel_order`, `restock_product`, `save_state`, `load_state`) are protected by a single `threading.Lock` (`self._inventory_lock`) acquired via Python's `with` context manager. This guarantees automatic lock release even if a domain exception (`InsufficientStockError`, `EmptyCartError`) is raised mid-operation.
+- **Synchronization & Resource Cleanup:** Critical read-check-update sections (`checkout`, `cancel_order`, `save_state`, `load_state`) are protected by a single `threading.Lock` (`self._inventory_lock`) acquired via Python's `with` context manager. This guarantees automatic lock release even if a domain exception (`InsufficientStockError`, `EmptyCartError`) is raised mid-operation.
 - **Acceptance Scenario:** When multiple concurrent threads race to buy the last remaining unit of a product (`stock = 1`), at most one checkout succeeds, competing threads raise `InsufficientStockError`, and inventory stays strictly non-negative (`stock == 0`).
 
 ### Functional Analytics Rationale (`src/pyshoppingcart/reporting/`)

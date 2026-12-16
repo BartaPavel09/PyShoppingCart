@@ -62,14 +62,15 @@ class InteractiveCLI:
             print("5. Remove Item from Cart")
             print("6. Apply Promo Code")
             print("7. Checkout")
-            print("8. View Order History Report")
-            print("9. Check Low-Stock Products")
-            print("10. Switch or Register Customer")
-            print("11. Save Store State to JSON")
-            print("12. Load Store State from JSON")
+            print("8. Cancel an Order")
+            print("9. View Order History Report")
+            print("10. Check Low-Stock Products")
+            print("11. Switch or Register Customer")
+            print("12. Save Store State to JSON")
+            print("13. Load Store State from JSON")
             print("0. Exit")
 
-            choice = input("\nEnter choice [0-12]: ").strip()
+            choice = input("\nEnter choice [0-13]: ").strip()
             if choice == "0":
                 print("Goodbye!")
                 break
@@ -88,17 +89,19 @@ class InteractiveCLI:
             elif choice == "7":
                 self.perform_checkout()
             elif choice == "8":
-                self.show_analytics()
+                self.cancel_order()
             elif choice == "9":
-                self.show_low_stock()
+                self.show_analytics()
             elif choice == "10":
-                self.manage_customer()
+                self.show_low_stock()
             elif choice == "11":
-                self.save_state()
+                self.manage_customer()
             elif choice == "12":
+                self.save_state()
+            elif choice == "13":
                 self.load_state()
             else:
-                print("Invalid option. Please choose between 0 and 12.")
+                print("Invalid option. Please choose between 0 and 13.")
 
     def show_catalog(self) -> None:
         print_header("Product Catalog")
@@ -206,6 +209,21 @@ class InteractiveCLI:
             print(f"Status:        {order.status.value}")
         except PyShoppingCartError as exc:
             print(f"Checkout Failed: {exc}")
+
+    def cancel_order(self) -> None:
+        orders = self.store.list_orders()
+        if not orders:
+            print("No orders available to cancel.")
+            return
+        print_header("Cancel an Order")
+        for order in orders:
+            print(f"  {order}")
+        order_id = input("Enter Order ID to cancel: ").strip().upper()
+        try:
+            cancelled = self.store.cancel_order(order_id)
+            print(f"Order '{cancelled.id}' cancelled and inventory restored.")
+        except PyShoppingCartError as exc:
+            print(f"Error: {exc}")
 
     def show_analytics(self) -> None:
         print_header("Order History & Analytics Report")
