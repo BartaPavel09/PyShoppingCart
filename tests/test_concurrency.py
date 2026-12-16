@@ -79,9 +79,9 @@ def test_lock_released_on_checkout_failure() -> None:
     errors: list[Exception] = []
     with ThreadPoolExecutor(max_workers=4) as executor:
         futures = [executor.submit(store.checkout, c.id) for c in (empty_c, valid_1, valid_2, over_c)]
-        for fut in futures:
+        for ft in futures:
             try:
-                fut.result(timeout=2.0)
+                ft.result(timeout=2.0)
             except Exception as exc:
                 errors.append(exc)
 
